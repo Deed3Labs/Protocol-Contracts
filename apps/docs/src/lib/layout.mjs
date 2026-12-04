@@ -162,7 +162,7 @@ ${p.main}
     </div>
     <footer class="cd-foot">
       <span>A member-owned cooperative, building in Inland Empire, California.</span>
-      <nav aria-label="Footer"><a href="https://useclear.org">useclear.org</a><a href="https://useclear.org/style">Style guide</a><a href="${GITHUB}">GitHub</a></nav>
+      <nav aria-label="Footer"><a href="https://useclear.org">useclear.org</a><a href="/legal/terms">Terms</a><a href="/legal/privacy">Privacy</a><a href="https://useclear.org/style">Style guide</a><a href="${GITHUB}">GitHub</a></nav>
     </footer>
   </div>
 </div>
