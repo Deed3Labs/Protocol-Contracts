@@ -38,7 +38,17 @@ flowchart LR
 
 ## Member and merchant terms
 
-Not available yet.
+The terms members agree to are summarized in plain words under [Legal](../legal/README.md). None is
+in effect yet.
+
+| Page | Covers |
+| --- | --- |
+| [Terms of use](../legal/terms.md) | The websites and apps, and how disputes are settled |
+| [Privacy policy](../legal/privacy.md) | What Clear collects, who receives it, and your rights |
+| [Card agreement](../legal/card-agreement.md) | The Clear Visa card |
+| [Points terms](../legal/points-terms.md) | Credits, and redeeming them into a Housing Allowance |
+
+Each product's own agreement, and the merchant terms, are shown in the app before you accept them.
 
 ## Investor terms
 
