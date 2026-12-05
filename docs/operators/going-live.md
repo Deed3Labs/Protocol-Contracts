@@ -47,11 +47,12 @@ addresses the credit services read, `SEND_CLAIM_ESCROW_ADDRESS_<chainId>` and th
 ### Builds and deploys
 
 - **Vercel** always builds an app's production deployment. A preview builds only for a pull
-  request, or on `dev`, whose previews are deployed like production; and even then it is skipped
+  request, or on `dev` or `preview`, whose previews are deployed like production; and even then it is skipped
   when nothing that app builds from changed since its last deployment, or when the commit message
   says `[skip preview]` ([`scripts/vercel-ignore.sh`](../../scripts/vercel-ignore.sh), called from
   each app's `vercel.json`).
-- **Railway** rebuilds the API only when a path in
+- **Railway** has an environment per branch: `dev`, `preview` and `production` (from `main`)
+  ([Deploying the server → Environments](./api-deploy.md#environments)). Each rebuilds the API only when a path in
   [`apps/api/railway.json`](../../apps/api/railway.json)'s `watchPatterns` changed: the API, the
   packages it links, and its Docker and Railway files.
 - **The browser apps bake their variables in at build time** (`VITE_*`). Changing one means a new

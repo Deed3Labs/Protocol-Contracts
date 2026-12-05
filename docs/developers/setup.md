@@ -132,9 +132,13 @@ in `apps/command/e2e`.
 
 ## Getting a change merged
 
-- **Branches.** `main` is production; `dev` is where work lands, and what `demo.useclear.org`,
-  `merchant.useclear.org` and `command.useclear.org` follow. Work on a short-lived branch, open a pull request into `dev`, and
-  delete the branch once it is merged.
+- **Branches.** Changes move feature branch → `dev` → `preview` → `main`, each step a pull request.
+  `dev` is where work lands, and what `demo.useclear.org`, `merchant.useclear.org` and
+  `command.useclear.org` follow. `preview` is `main`'s next release, tested before it ships, and
+  `main` is production. Work on a short-lived branch, open a pull request into `dev`, and delete the
+  branch once it is merged. The promotion PRs (`dev` → `preview`, `preview` → `main`) are merge
+  commits, not squashes. Which API each branch deploys to is in
+  [Deploying the server → Environments](../operators/api-deploy.md#environments).
 - **The `ci` check** is what blocks a merge. It runs the affected apps' typecheck and tests, the
   Hardhat suite when contracts change, and a check that every relative link in the docs resolves
   (`node scripts/check-doc-links.mjs`). Lint runs but does not block yet.

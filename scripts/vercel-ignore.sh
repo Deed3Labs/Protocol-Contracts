@@ -14,8 +14,9 @@
 #      for it yet. Delete the file in a pull request to release it.
 #   1. Production always builds.
 #   2. A commit message with [skip preview] skips.
-#   3. A preview with no pull request skips, except on `dev`: demo.useclear.org and
-#      merchant.useclear.org are pinned to that branch, so it deploys like production does.
+#   3. A preview with no pull request skips, except on the deploy branches (DEPLOY_BRANCHES):
+#      `dev`, which demo.useclear.org and merchant.useclear.org are pinned to, and `preview`, where
+#      main's next release is tested. Each deploys like production does.
 #   4. Otherwise build only if something this app's build reads changed since the last deployment
 #      of this branch: the app's folder, the packages/* it depends on, the root install inputs, or
 #      content it reads from elsewhere in the repo (CONTENT below: the docs site is built from docs/).
@@ -29,7 +30,7 @@ set -uo pipefail
 APP="${1:-}"
 BUILD=1
 SKIP=0
-DEPLOY_BRANCHES=" dev "
+DEPLOY_BRANCHES=" dev preview "
 ROOT_INPUTS=(package.json package-lock.json turbo.json tsconfig.json .npmrc)
 
 build() { echo "vercel-ignore: BUILD $APP: $*"; exit $BUILD; }
