@@ -11,7 +11,7 @@ import { closePostgresPool } from './config/postgres.js';
 import { merchantDb, runMerchantMigrations } from './config/merchantDb.js';
 import { rateLimiter } from './middleware/rateLimiter.js';
 import { requireAuth } from './middleware/auth.js';
-import { liveCommandCatalogRouter, liveCommandJoinRouter, liveCommandRouter, liveCommandSharedRouter, liveCommandWebhookRouter } from './services/command/live.js';
+import { liveCommandCatalogRouter, liveCommandJoinRouter, liveCommandRouter, liveCommandSharedRouter, liveCommandWebhookRouter, liveMemberInvitesRouter } from './services/command/live.js';
 import { seedCommand } from './services/command/seed.js';
 import { structureCommand } from './services/command/structure.js';
 import { requireMemberCapability } from './middleware/memberCapabilities.js';
@@ -294,6 +294,8 @@ async function startServer() {
     app.use('/api/webhooks/bridge', bridgeWebhookRouter); // public; verified via X-Webhook-Signature (RSA)
     app.use('/api/webhooks/lithic', lithicWebhookRouter); // public; verified via standard-webhooks HMAC
     app.use('/api/stripe', requireAuth, stripeRouter);
+    // a member's invite codes (command.member_invites), ahead of the members router
+    app.use('/api/members/me/invites', requireAuth, liveMemberInvitesRouter());
     app.use('/api/members', requireAuth, membersRouter);
     app.use('/api/plaid', requireAuth, requireMemberCapability('canUsePlaid'), plaidRouter);
     // NOTE: deliberately NOT behind requireMemberCapability('canUseBridge'). That capability is

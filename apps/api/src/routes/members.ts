@@ -4,6 +4,8 @@ import { contactsStore } from '../services/contactsStore.js';
 import { generateHandle } from '../services/handles.js';
 import { onboardInBackground } from '../services/chain/creditOnboarding.js';
 import { Router, type Request, type Response } from 'express';
+import { merchantDb } from '../config/merchantDb.js';
+import { markBecameMember } from '../services/command/waitlist.js';
 import {
   type CreateMemberWalletLinkChallengeInput,
   type CreateMemberWalletLinkHandoffInput,
@@ -44,6 +46,16 @@ function buildMemberAuthInput(req: Request) {
     email: req.auth?.email ?? null,
     phone: req.auth?.phone ?? null,
   };
+}
+
+/** Marks the waitlist row an onboarding invite code belongs to as a member, best-effort. */
+async function markInviteJoined(code: string): Promise<void> {
+  try {
+    const db = await merchantDb();
+    if (db) await markBecameMember(db, code, new Date());
+  } catch (error) {
+    console.warn('[members] couldn’t mark the invite as joined:', (error as Error).message);
+  }
 }
 
 async function resolveMemberAuthSubject(req: Request): Promise<string> {
@@ -555,6 +567,9 @@ router.patch('/me/onboarding', async (req: Request, res: Response) => {
     const authSubject = await resolveMemberAuthSubject(req);
     const onboarding = await memberStore.updateOnboardingByAuthSubject(authSubject, patch);
     const capabilities = await memberStore.getCapabilitiesByAuthSubject(authSubject);
+    // the invite they came with: that waitlist place became a member, so it counts for whoever shared
+    // the link they joined with (command.waitlist.became_member_at). Never holds up onboarding.
+    if (inviteCode) void markInviteJoined(inviteCode);
     res.json({ onboarding, capabilities });
   } catch (error) {
     handleMemberRouteError(res, error);

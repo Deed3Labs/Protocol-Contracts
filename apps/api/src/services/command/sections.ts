@@ -18,7 +18,7 @@ import { feedRows } from './feeds.js';
 import { bankLive, cardSpend, depositRail } from './moneyFeeds.js';
 import { catalogPayload, catalogProducts, siteProduct, variantParts, type ShopProduct, type SiteProduct } from './catalog.js';
 import type { MemberSource } from './memberSource.js';
-import { BATCH_ORDERS, WAITING_ID, WINDOW_DAYS, pickFrom, waitNo, waitlistFigures } from './waitlist.js';
+import { BATCH_ORDERS, WAITING_ID, WINDOW_DAYS, lineBoost, lineSort, pickFrom, referralCounts, waitNo, waitlistFigures } from './waitlist.js';
 import { codeActivity, codeChanges, codeConfig } from './github.js';
 import { cohortsOf } from './cohorts.js';
 import { safeConfig } from './safe.js';
@@ -122,12 +122,15 @@ interface WaitlistDbRow {
 }
 const readWaitlist = async (db: Queryable) =>
   (await db.query<WaitlistDbRow>('SELECT id, name, city, source, poster, joined_at, batch, invite_code, invited_at FROM command.waitlist ORDER BY joined_at, id')).rows;
-/** Everyone not invited yet, in line: never at Totals (a place in line and a join time point to one person). */
-function waitingRows(wl: WaitlistDbRow[], names: Names): WaitingRow[] | null {
+/** Everyone not invited yet (no batch, no member's invite), in line: oldest first, moved up by referrals (migration 0088). */
+async function inLine(db: Queryable, wl: WaitlistDbRow[]): Promise<WaitlistDbRow[]> {
+  return lineSort(wl.filter((w) => w.batch == null && w.invite_code == null), await referralCounts(db), await lineBoost(db));
+}
+/** Everyone waiting, in line: never at Totals (a place in line and a join time point to one person). */
+function waitingRows(line: WaitlistDbRow[], names: Names): WaitingRow[] | null {
   if (names === 'none') return null;
   const shown = nameFor(names);
-  return wl
-    .filter((w) => w.batch == null)
+  return line
     .map((w, i) => {
       const [first, last] = splitName(w.name);
       return { id: WAITING_ID + w.id, no: waitNo(w.id), first: shown(first), last: shown(last), pos: i + 1, joined: ms(w.joined_at)!, city: w.city, src: w.source === 'poster' ? 'Poster' : 'Website', poster: w.poster };
@@ -271,7 +274,7 @@ async function membersRows(db: Queryable, o: ReadOptions): Promise<MembersPayloa
     B_ACT: sent.map((b) => count(b.number, 'active')),
     B_OPEN: sent.map((b) => count(b.number, 'opened')),
     NEXT_BATCH,
-    WAITLIST: waitingRows(await readWaitlist(db), names),
+    WAITLIST: waitingRows(await inLine(db, await readWaitlist(db)), names),
     BATCHES: batchRows(sent, full),
     FORMS: form.rows,
     // the seed's figures are the prototype's own, exactly: the join form's count is the rows'
@@ -307,7 +310,7 @@ async function membersLive(db: Queryable, o: ReadOptions, keep?: { rows?: Member
   // invited by a batch, and not signed up yet
   const waiting = wl.filter((w) => w.invite_code && !joinedCodes.has(w.invite_code)).map((w) => {
     const [first, last] = split(w.name);
-    return row({ id: WAITING_ID + w.id, no: waitNo(w.id), first: shown(first), last: shown(last), batch: w.batch!, invited: ms(w.invited_at)!, joined: ms(w.joined_at)!, city: w.city, src: w.source === 'poster' ? 'Poster' : 'Website', status: 'invited', poster: w.poster, last_: ms(w.invited_at)! });
+    return row({ id: WAITING_ID + w.id, no: waitNo(w.id), first: shown(first), last: shown(last), batch: w.batch ?? 0, invited: ms(w.invited_at)!, joined: ms(w.joined_at)!, city: w.city, src: w.source === 'poster' ? 'Poster' : 'Website', status: 'invited', poster: w.poster, last_: ms(w.invited_at)! });
   });
   const members = roster.map((m) => {
     const w = m.inviteCode ? invite.get(m.inviteCode) : undefined;
@@ -358,8 +361,9 @@ async function membersLive(db: Queryable, o: ReadOptions, keep?: { rows?: Member
   if (p.length) {
     const body = p[0].payload.body;
     const size = Number(body.size);
-    const order = BATCH_ORDERS.find((o) => o === body.order) ?? 'oldest';
-    const take = pickFrom(wl.filter((w) => w.batch == null), size, order, body);
+    const order = BATCH_ORDERS.find((o) => o === body.order) ?? 'line';
+    // the line for `line`; every other order starts from the oldest
+    const take = pickFrom(order === 'line' ? await inLine(db, wl) : wl.filter((w) => w.batch == null && w.invite_code == null), size, order, body);
     NEXT_BATCH = {
       number: n[0].number,
       size,
@@ -397,7 +401,7 @@ async function membersLive(db: Queryable, o: ReadOptions, keep?: { rows?: Member
     B_ACT: batches.map((b) => count(b.number, 'active')),
     B_OPEN: batches.map((b) => count(b.number, 'opened')),
     NEXT_BATCH,
-    WAITLIST: waitingRows(wl, names),
+    WAITLIST: waitingRows(await inLine(db, wl), names),
     BATCHES: batchRows(batches, all),
     FORMS: form.rows,
     figures: { ...(await figures(db, 'members')), ...live },

@@ -1,7 +1,8 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { DAY } from '@clear/command-types';
-import type { Queryable } from '../../db/db.js';
+import type { Db, Queryable } from '../../db/db.js';
 import { memberAppUrl } from '../memberAppUrl.js';
+import { campaignType } from './siteFeed.js';
 
 /*
  * The waitlist and batches (docs/command-center-plan.md, question 10b; Phase 7b).
@@ -12,6 +13,15 @@ import { memberAppUrl } from '../memberAppUrl.js';
  *           an email. The code rides in the invite link, and the member app sends it back at
  *           onboarding, so a sign-up is matched to its invite (Kai, 2026-10-24: tracked, not gated).
  *   send    a job emails what a batch queued, after the approval and outside it, retrying a failure.
+ *
+ * useclear.org (migration 0088, PROMPT-api-waitlist.md) adds, for the Clear Money site's join:
+ *   line    a place in line, with a share link (useclear.org/w/<code>). Someone who joins with it is a
+ *           referral, and each referral still waiting or a member moves the sharer up `line_boost`
+ *           places (a setting, 0 until it's set). Batches take people in this order by default.
+ *   invite  a member's single-use code (useclear.org/i/<code>) skips the line: joining with it emails
+ *           the app link at once. A batch's code entered on the site sends its email again.
+ *   mail    the site's emails (a new place, a reminder at most once a day an address, an invite),
+ *           queued here and sent by the invites job, so the join answers fast and a failure retries.
  */
 
 // ── Where a ZIP is ──────────────────────────────────────────────────────────
@@ -44,51 +54,396 @@ export const cityOfZip = (zip: string) => (zip ? (CITY_OF.get(zip.slice(0, 5)) ?
 export type JoinAs = 'member' | 'shop' | 'land' | 'work';
 const FORM: Record<JoinAs, string> = { member: 'Waitlist', shop: 'Shop enquiry', land: 'Land offer', work: 'Work with us' };
 
+/** Which site the join came from: the co-op's form (website) or the Clear Money site (money). */
+export type JoinSite = 'website' | 'money';
+
 export interface Join {
   as: JoinAs;
-  name: string;
+  /** Required on the co-op's form; the Clear Money site asks only for an email. */
+  name?: string;
   email: string;
   zip?: string;
   note?: string;
   poster?: string;
   /** The rest of what that answer asks (a shop's business and industry, a land offer's property). */
   details?: Record<string, string>;
+  source?: JoinSite;
+  /** An invite code: a member's (skip the line) or a batch's. */
+  invite?: string;
+  /** The share code of the link they came through. */
+  ref?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  /** Where the request came from, kept on a redeemed member invite for the chain flags. */
+  ip?: string;
+  device?: string;
 }
 
+/** What a join came to, for the route's answer. Never the place or link of someone already waiting. */
+export type JoinResult =
+  | { status: 'waitlisted'; position: number; link: string; id: number }
+  | { status: 'waiting' }
+  | { status: 'invited' }
+  | { status: 'invite_invalid' }
+  /** A shop, land or work answer: kept as a form submission, not a place in line. */
+  | { status: 'kept' };
+
+/** Where a share link and a member's invite open: the Clear Money site (COMMAND_SHARE_URL to change it). */
+const siteBase = (env: Record<string, string | undefined> = process.env) => (env.COMMAND_SHARE_URL || 'https://useclear.org').replace(/\/+$/, '');
+export const shareLink = (code: string, env: Record<string, string | undefined> = process.env) => `${siteBase(env)}/w/${encodeURIComponent(code)}`;
+export const memberInviteLink = (code: string, env: Record<string, string | undefined> = process.env) => `${siteBase(env)}/i/${encodeURIComponent(code)}`;
+
+/** An invite code as it was typed: upper case, no spaces, and the dash put back if it was left out. */
+export function normalizeCode(raw: string): string {
+  const c = raw.toUpperCase().replace(/[\s-]/g, '');
+  return c.length === 10 ? `${c.slice(0, 5)}-${c.slice(5)}` : c;
+}
+
+/** The waitlist source a new place gets: invite, then a share link, then a paid ad, a poster, the site. */
+function sourceFor(j: Join, referred: boolean, invited: boolean): string {
+  if (invited) return 'invite';
+  if (referred) return 'share';
+  if (j.utm_medium && campaignType(j.utm_source ?? '', j.utm_medium) === 'Ads') return 'ad';
+  if (j.poster) return 'poster';
+  return j.source === 'money' ? 'money' : 'website';
+}
+
+const WAITING_SQL = 'batch IS NULL AND invite_code IS NULL';
+const DAY_MS = 86_400_000;
+
 /**
- * Someone answered the site's join form. Every answer is kept as a form submission; "I want to join"
- * is also a place on the waitlist, the first one per email (asking again keeps their place).
+ * Someone answered a join form. Every answer is kept as a form submission; "I want to join" is also a
+ * place on the waitlist, the first one per email (asking again keeps their place). The co-op's form
+ * gets no emails, as before; the Clear Money site's joins queue theirs (waitlisted, a daily-at-most
+ * reminder, or the invite).
  */
-export async function join(db: Queryable, j: Join, now: Date): Promise<void> {
+export async function join(db: Db | Queryable, j: Join, now: Date): Promise<JoinResult> {
   const email = j.email.trim().toLowerCase();
   const zip = (j.zip ?? '').trim();
   const city = cityOfZip(zip);
-  const [first, ...rest] = j.name.trim().split(/\s+/);
-  const source = j.poster ? 'Poster' : 'Website';
+  const name = (j.name ?? '').trim();
+  const [first, ...rest] = name.split(/\s+/);
+  const money = j.source === 'money';
+  const formSource = j.poster ? 'Poster' : money ? 'Clear Money' : 'Website';
   await db.query(
     `INSERT INTO command.form_submissions (first_name, last_name, email, form, city, source, received_at, status, zip, details, note, live)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'New', $8, $9, $10, true)`,
     // the note is what they asked (a shop enquiry's question, read on Merchants); a waitlist place keeps its own too
-    [first ?? '', rest.join(' '), email, FORM[j.as], city, source, now, zip || null, j.details && Object.keys(j.details).length ? JSON.stringify(j.details) : null, (j.note ?? '').trim()],
+    [first ?? '', rest.join(' '), email, FORM[j.as], city, formSource, now, zip || null, j.details && Object.keys(j.details).length ? JSON.stringify(j.details) : null, (j.note ?? '').trim()],
   );
-  if (j.as !== 'member') return;
+  if (j.as !== 'member') return { status: 'kept' };
+  if (j.invite) return redeem(db, { ...j, email, name, zip, city }, normalizeCode(j.invite), now);
+
+  const { rows: had } = await db.query<{ id: number; invite_code: string | null; batch: number | null }>('SELECT id, invite_code, batch FROM command.waitlist WHERE email = $1', [email]);
+  if (had[0]) {
+    if (money) {
+      // a reminder, never the answer: the place and link go by email, at most once a day an address
+      if (had[0].invite_code) await queueMail(db, { kind: 'invited', email, waitlistId: had[0].id, code: had[0].invite_code }, now);
+      else await queueMail(db, { kind: 'waiting', email, waitlistId: had[0].id }, now);
+    }
+    return { status: 'waiting' };
+  }
+  const ref = j.ref ? normalizeCode(j.ref) : '';
+  const referrer = ref ? (await db.query<{ id: number }>('SELECT id FROM command.waitlist WHERE share_code = $1', [ref])).rows[0]?.id ?? null : null;
+  const { rows } = await db.query<{ id: number; share_code: string }>(
+    `INSERT INTO command.waitlist (email, name, zip, city, source, poster, note, joined_at, referred_by, utm_source, utm_medium, utm_campaign)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     ON CONFLICT (email) DO NOTHING RETURNING id, share_code`,
+    [email, name, zip, city, sourceFor(j, referrer != null, false), j.poster ?? null, (j.note ?? '').trim(), now, referrer, j.utm_source ?? null, j.utm_medium ?? null, j.utm_campaign ?? null],
+  );
+  // someone else's request for the same email got there first: theirs is the place
+  if (!rows[0]) return { status: 'waiting' };
+  if (money) await queueMail(db, { kind: 'waitlisted', email, waitlistId: rows[0].id }, now);
+  return { status: 'waitlisted', id: rows[0].id, position: await positionOf(db, rows[0].id), link: shareLink(rows[0].share_code) };
+}
+
+/**
+ * An invite code entered at join. A member's unused code skips the line: the place is made (or the
+ * one they had is moved out of line), the code is spent, and the app link is emailed. A batch's code
+ * still in its window sends its email again, to the address it was sent to. Anything else is invalid.
+ */
+async function redeem(db: Db | Queryable, j: Join & { email: string; name: string; zip: string; city: string }, code: string, now: Date): Promise<JoinResult> {
+  const run = async (tx: Queryable): Promise<JoinResult> => {
+    const { rows: mi } = await tx.query<{ id: number; redeemed_at: Date | null }>('SELECT id, redeemed_at FROM command.member_invites WHERE code = $1 FOR UPDATE', [code]);
+    if (mi[0]) {
+      if (mi[0].redeemed_at) return { status: 'invite_invalid' };
+      const { rows: w } = await tx.query<{ id: number; invite_code: string | null }>(
+        `INSERT INTO command.waitlist (email, name, zip, city, source, note, joined_at, utm_source, utm_medium, utm_campaign, invite_code, invited_at)
+         VALUES ($1, $2, $3, $4, 'invite', $5, $6, $7, $8, $9, $10, $6)
+         ON CONFLICT (email) DO UPDATE SET source = 'invite',
+           invite_code = COALESCE(command.waitlist.invite_code, EXCLUDED.invite_code),
+           invited_at = COALESCE(command.waitlist.invited_at, EXCLUDED.invited_at)
+         RETURNING id, invite_code`,
+        [j.email, j.name, j.zip, j.city, (j.note ?? '').trim(), now, j.utm_source ?? null, j.utm_medium ?? null, j.utm_campaign ?? null, code],
+      );
+      await tx.query(
+        'UPDATE command.member_invites SET redeemed_at = $2, redeemed_email = $3, waitlist_id = $4, redeemed_ip = $5, redeemed_device = $6 WHERE id = $1',
+        [mi[0].id, now, j.email, w[0].id, j.ip ?? null, j.device ?? null],
+      );
+      await tx.query(`UPDATE command.form_submissions SET status = 'Invited' WHERE form = 'Waitlist' AND email = $1 AND status = 'New'`, [j.email]);
+      // the code that opens the app: theirs from a batch if they already had one, else this one
+      await queueMail(tx, { kind: 'invited', email: j.email, waitlistId: w[0].id, code: w[0].invite_code ?? code }, now, { throttle: false });
+      return { status: 'invited' };
+    }
+    const { rows: b } = await tx.query<{ id: number; email: string; invited_at: Date; became_member_at: Date | null }>(
+      'SELECT id, email, invited_at, became_member_at FROM command.waitlist WHERE invite_code = $1 AND batch IS NOT NULL',
+      [code],
+    );
+    const row = b[0];
+    if (!row || row.became_member_at || now.getTime() - new Date(row.invited_at).getTime() > WINDOW_DAYS * DAY_MS) return { status: 'invite_invalid' };
+    await queueMail(tx, { kind: 'invited', email: row.email, waitlistId: row.id, code }, now);
+    return { status: 'invited' };
+  };
+  return 'transaction' in db ? db.transaction(run) : run(db);
+}
+
+// ── The line ────────────────────────────────────────────────────────────────
+
+/** How many places one referral moves someone up: the `line_boost` setting, 0 when it isn't stored. */
+export async function lineBoost(db: Queryable): Promise<number> {
+  const { rows } = await db.query<{ value: unknown }>(`SELECT value FROM command.settings WHERE id = 'line_boost'`);
+  const n = Number(rows[0]?.value ?? 0);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** Each sharer's referrals that count: people who joined with their link and are still waiting or became members. */
+export async function referralCounts(db: Queryable): Promise<Map<number, number>> {
+  const { rows } = await db.query<{ referred_by: number; n: number }>(
+    `SELECT referred_by, count(*)::int AS n FROM command.waitlist
+      WHERE referred_by IS NOT NULL AND ((${WAITING_SQL}) OR became_member_at IS NOT NULL) GROUP BY referred_by`,
+  );
+  return new Map(rows.map((r) => [r.referred_by, r.n]));
+}
+
+/**
+ * The line: people waiting, oldest first, each moved up `boost` places for every referral that
+ * counts. Someone moved up to a place goes ahead of whoever was there (3rd moved up one is 2nd);
+ * otherwise the order they joined in. With no boost it is simply oldest first.
+ */
+export function lineSort<T extends { id: number; joined_at: Date }>(waiting: T[], referrals: Map<number, number>, boost: number): T[] {
+  const joined = [...waiting].sort((a, b) => new Date(a.joined_at).getTime() - new Date(b.joined_at).getTime() || a.id - b.id);
+  if (!boost) return joined;
+  const rank = new Map(joined.map((w, i) => [w.id, i - boost * (referrals.get(w.id) ?? 0)]));
+  return joined
+    .map((w, i) => ({ w, i }))
+    .sort((a, b) => rank.get(a.w.id)! - rank.get(b.w.id)! || (referrals.get(b.w.id) ?? 0) - (referrals.get(a.w.id) ?? 0) || a.i - b.i)
+    .map(({ w }) => w);
+}
+
+/** Everyone waiting, in line. */
+export async function readLine(db: Queryable): Promise<{ id: number; joined_at: Date; email: string; source: string }[]> {
+  const { rows } = await db.query<{ id: number; joined_at: Date; email: string; source: string }>(
+    `SELECT id, joined_at, email, source FROM command.waitlist WHERE ${WAITING_SQL} ORDER BY joined_at, id`,
+  );
+  return lineSort(rows, await referralCounts(db), await lineBoost(db));
+}
+
+/** A person's place: how many are waiting ahead of them in line, plus one. 0 when they aren't waiting. */
+export async function positionOf(db: Queryable, id: number): Promise<number> {
+  return (await readLine(db)).findIndex((w) => w.id === id) + 1;
+}
+
+// ── The site's emails ───────────────────────────────────────────────────────
+
+type MailKind = 'waitlisted' | 'waiting' | 'invited';
+
+/**
+ * Queues one of the site's emails for the invites job. A reminder or a repeated invite goes at most
+ * once a day an address, so the join route can't be used to fill someone's inbox.
+ */
+export async function queueMail(db: Queryable, m: { kind: MailKind; email: string; waitlistId: number; code?: string }, now: Date, o: { throttle?: boolean } = {}): Promise<boolean> {
+  if ((o.throttle ?? m.kind !== 'waitlisted') === true) {
+    const { rows } = await db.query('SELECT 1 FROM command.waitlist_mail WHERE email = $1 AND kind = $2 AND created_at > $3 LIMIT 1', [m.email, m.kind, new Date(now.getTime() - DAY_MS)]);
+    if (rows.length) return false;
+  }
+  await db.query('INSERT INTO command.waitlist_mail (kind, email, waitlist_id, code, created_at) VALUES ($1, $2, $3, $4, $5)', [m.kind, m.email, m.waitlistId, m.code ?? null, now]);
+  return true;
+}
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || '';
+const hi = (name: string) => (firstName(name) ? `Hi ${firstName(name)},` : 'Hi,');
+
+/** The emails' words, plain text like the batch invite's. */
+export function siteEmail(kind: MailKind, r: { name: string; position: number; shareCode: string; code?: string | null }, env: Record<string, string | undefined> = process.env) {
+  if (kind === 'invited')
+    return {
+      subject: 'Your invite to Clear',
+      text: [hi(r.name), '', 'Your invite skips the waitlist. Open your account here:', inviteLink(r.code!, env), '', `Your invite code is ${r.code}.`, '', 'Clear, a member-owned cooperative'].join('\n'),
+    };
+  const place = r.position ? `You’re number ${r.position} in line.` : 'You’re on the list.';
+  return {
+    subject: kind === 'waitlisted' ? 'You’re on the Clear waitlist' : 'Your place on the Clear waitlist',
+    text: [
+      hi(r.name),
+      '',
+      kind === 'waitlisted' ? `You joined the Clear waitlist. ${place}` : `You’re already on the Clear waitlist. ${place}`,
+      '',
+      'Share your link. When people join with it, you can move up the line:',
+      shareLink(r.shareCode, env),
+      '',
+      'We email invites in order. Yours will come to this address.',
+      '',
+      'Clear, a member-owned cooperative',
+    ].join('\n'),
+  };
+}
+
+/** Sends the site's queued emails, and retries failed ones (up to 5 tries, 10 minutes apart). */
+export async function sendSiteMail(db: Queryable, mail: (m: { to: string; subject: string; text: string }) => Promise<void>, now: Date, limit = 25): Promise<{ sent: number; failed: number }> {
+  const { rows } = await db.query<{ id: number; kind: MailKind; email: string; code: string | null; waitlist_id: number | null; name: string | null; share_code: string | null }>(
+    `SELECT m.id, m.kind, m.email, m.code, m.waitlist_id, w.name, w.share_code FROM command.waitlist_mail m LEFT JOIN command.waitlist w ON w.id = m.waitlist_id
+      WHERE m.state = 'queued' OR (m.state = 'failed' AND m.tries < $1 AND m.sent_at < $2)
+      ORDER BY m.created_at, m.id LIMIT $3`,
+    [MAX_TRIES, new Date(now.getTime() - 10 * 60_000), limit],
+  );
+  let sent = 0,
+    failed = 0;
+  for (const r of rows) {
+    try {
+      const position = r.kind === 'invited' || r.waitlist_id == null ? 0 : await positionOf(db, r.waitlist_id);
+      await mail({ to: r.email, ...siteEmail(r.kind, { name: r.name ?? '', position, shareCode: r.share_code ?? '', code: r.code }) });
+      await db.query(`UPDATE command.waitlist_mail SET state = 'sent', sent_at = $2, error = NULL, tries = tries + 1 WHERE id = $1`, [r.id, now]);
+      sent++;
+    } catch (e) {
+      await db.query(`UPDATE command.waitlist_mail SET state = 'failed', sent_at = $2, error = $3, tries = tries + 1 WHERE id = $1`, [r.id, now, String((e as Error)?.message ?? e).slice(0, 300)]);
+      failed++;
+    }
+  }
+  return { sent, failed };
+}
+
+// ── Member invites ──────────────────────────────────────────────────────────
+
+export type InviteUnlock = 'Signup' | 'Activation';
+export interface InviteAllowance {
+  /** How many a member gets, and when they unlock (settings invites_count and invites_unlock). */
+  count: number;
+  unlock: InviteUnlock;
+}
+export async function inviteAllowance(db: Queryable): Promise<InviteAllowance> {
+  const { rows } = await db.query<{ id: string; value: unknown }>(`SELECT id, value FROM command.settings WHERE id IN ('invites_count', 'invites_unlock')`);
+  const v = new Map(rows.map((r) => [r.id, r.value]));
+  const count = Number(v.get('invites_count') ?? 0);
+  return { count: Number.isFinite(count) && count > 0 ? Math.floor(count) : 0, unlock: v.get('invites_unlock') === 'Signup' ? 'Signup' : 'Activation' };
+}
+
+export interface MemberInviteRow {
+  code: string;
+  link: string;
+  createdAt: number;
+  redeemedAt: number | null;
+}
+export interface MemberInvites {
+  allowance: number;
+  unlock: InviteUnlock;
+  /** Whether this member's invites are unlocked: always at Signup, at Activation once they've activated. */
+  unlocked: boolean;
+  /** How many more codes they can make. */
+  left: number;
+  invites: MemberInviteRow[];
+}
+
+/** A member's invite codes and what they can still make. */
+export async function memberInvites(db: Queryable, memberId: number, env: Record<string, string | undefined> = process.env): Promise<MemberInvites> {
+  const a = await inviteAllowance(db);
+  const activated = (await db.query('SELECT 1 FROM command.member_activations WHERE member_id = $1', [memberId])).rows.length > 0;
+  const unlocked = a.unlock === 'Signup' || activated;
+  const { rows } = await db.query<{ code: string; created_at: Date; redeemed_at: Date | null }>(
+    'SELECT code, created_at, redeemed_at FROM command.member_invites WHERE member_id = $1 ORDER BY created_at, id',
+    [memberId],
+  );
+  return {
+    allowance: a.count,
+    unlock: a.unlock,
+    unlocked,
+    left: unlocked ? Math.max(0, a.count - rows.length) : 0,
+    invites: rows.map((r) => ({ code: r.code, link: memberInviteLink(r.code, env), createdAt: new Date(r.created_at).getTime(), redeemedAt: r.redeemed_at ? new Date(r.redeemed_at).getTime() : null })),
+  };
+}
+
+/** Makes one of a member's invite codes, if their allowance has one left. */
+export async function createMemberInvite(db: Db, memberId: number, now: Date, env: Record<string, string | undefined> = process.env): Promise<MemberInviteRow> {
+  return db.transaction(async (tx) => {
+    // one member's codes are made one at a time, so two requests can't both take the last one
+    await tx.query('SELECT pg_advisory_xact_lock($1)', [7_431_300_000 + memberId]);
+    const mine = await memberInvites(tx, memberId, env);
+    if (!mine.unlocked) throw Object.assign(new Error('Your invites unlock once your account is active'), { status: 403, code: 'INVITES_LOCKED' });
+    if (mine.left <= 0) throw Object.assign(new Error('You’ve used all your invites'), { status: 409, code: 'NO_INVITES_LEFT' });
+    for (let tries = 0; ; tries++) {
+      const code = inviteCode();
+      // a code can't be one a batch already gave, either
+      const { rows } = await tx.query<{ code: string; created_at: Date }>(
+        `INSERT INTO command.member_invites (code, member_id, created_at) SELECT $1, $2, $3
+          WHERE NOT EXISTS (SELECT 1 FROM command.waitlist WHERE invite_code = $1)
+         ON CONFLICT (code) DO NOTHING RETURNING code, created_at`,
+        [code, memberId, now],
+      );
+      if (rows[0]) return { code: rows[0].code, link: memberInviteLink(rows[0].code, env), createdAt: new Date(rows[0].created_at).getTime(), redeemedAt: null };
+      if (tries > 5) throw new Error('Couldn’t make a unique invite code');
+    }
+  });
+}
+
+/**
+ * A member activated (direct deposit or first clearing). Unlocks their invites when the allowance
+ * says "at activation", and marks the invite they joined with as activated: the hook a reward to the
+ * inviter will hang on (no reward yet). Nothing calls this yet; the activation events will.
+ */
+export async function recordActivation(db: Queryable, m: { memberId: number; email?: string | null; how?: string }, at: Date): Promise<{ inviterMemberId: number | null }> {
+  await db.query('INSERT INTO command.member_activations (member_id, activated_at, how) VALUES ($1, $2, $3) ON CONFLICT (member_id) DO NOTHING', [m.memberId, at, m.how ?? '']);
+  if (!m.email) return { inviterMemberId: null };
+  const { rows } = await db.query<{ member_id: number }>(
+    'UPDATE command.member_invites SET activated_at = $2 WHERE redeemed_email = $1 AND activated_at IS NULL RETURNING member_id',
+    [m.email.trim().toLowerCase(), at],
+  );
+  return { inviterMemberId: rows[0]?.member_id ?? null };
+}
+
+/** The member app sent back a code at onboarding: that waitlist row became a member (its referrals count for whoever shared). */
+export async function markBecameMember(db: Queryable, code: string, at: Date): Promise<boolean> {
+  const { rows } = await db.query('UPDATE command.waitlist SET became_member_at = $2 WHERE invite_code = $1 AND became_member_at IS NULL RETURNING id', [normalizeCode(code), at]);
+  return rows.length > 0;
+}
+
+/** Something two invitees can share (an address, a bank account, a device), kept only as a hash. */
+export async function noteInviteSignal(db: Queryable, email: string, kind: 'address' | 'bank' | 'device', value: string, at: Date): Promise<void> {
+  const hash = createHash('sha256').update(`${kind}:${value.trim().toLowerCase()}`).digest('hex');
   await db.query(
-    `INSERT INTO command.waitlist (email, name, zip, city, source, poster, note, joined_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     ON CONFLICT (email) DO NOTHING`,
-    [email, j.name.trim(), zip, city, j.poster ? 'poster' : 'website', j.poster ?? null, (j.note ?? '').trim(), now],
+    `INSERT INTO command.invite_signals (invite_id, kind, value_hash, noted_at)
+     SELECT id, $2, $3, $4 FROM command.member_invites WHERE redeemed_email = $1 ON CONFLICT DO NOTHING`,
+    [email.trim().toLowerCase(), kind, hash, at],
   );
+}
+
+/**
+ * Invite chains worth a look: a member whose redeemed invites share an IP, a device, an address or a
+ * bank account. Flagged only, never blocked: redeeming still means the app's full identity checks.
+ */
+export async function inviteChainFlags(db: Queryable): Promise<{ memberId: number; kind: string; invites: number }[]> {
+  const { rows } = await db.query<{ member_id: number; kind: string; invites: number }>(
+    `WITH s AS (
+       SELECT member_id, 'ip' AS kind, redeemed_ip AS v, id FROM command.member_invites WHERE redeemed_ip IS NOT NULL
+       UNION ALL SELECT member_id, 'device', redeemed_device, id FROM command.member_invites WHERE redeemed_device IS NOT NULL
+       UNION ALL SELECT i.member_id, g.kind, g.value_hash, i.id FROM command.invite_signals g JOIN command.member_invites i ON i.id = g.invite_id
+     )
+     SELECT member_id, kind, max(n)::int AS invites FROM (SELECT member_id, kind, v, count(DISTINCT id) AS n FROM s GROUP BY member_id, kind, v) x
+      WHERE n > 1 GROUP BY member_id, kind ORDER BY member_id, kind`,
+  );
+  return rows.map((r) => ({ memberId: r.member_id, kind: r.kind, invites: r.invites }));
 }
 
 // ── Batches ─────────────────────────────────────────────────────────────────
 
-export type BatchOrder = 'oldest' | 'posters' | 'city' | 'cities' | 'shops' | 'picked';
-export const BATCH_ORDERS: readonly BatchOrder[] = ['oldest', 'posters', 'city', 'cities', 'shops', 'picked'];
+export type BatchOrder = 'line' | 'oldest' | 'posters' | 'city' | 'cities' | 'shops' | 'picked';
+/** The orders a batch can take people in; `line` (oldest first, moved up by referrals) is the default. */
+export const BATCH_ORDERS: readonly BatchOrder[] = ['line', 'oldest', 'posters', 'city', 'cities', 'shops', 'picked'];
 /**
  * Who goes first. The old page's three: the longest waiting, posters' joiners first, or Redlands first.
  * The redesign's: only people in the cities given, only those who joined at the posters given, or the
  * people picked by hand (each oldest first). A batch of those takes no one else.
  */
-const ORDER_BY: Record<BatchOrder, string> = {
+const ORDER_BY: Record<Exclude<BatchOrder, 'line'>, string> = {
   oldest: 'joined_at, id',
   posters: `(source = 'poster') DESC, joined_at, id`,
   city: `(city = 'Redlands') DESC, joined_at, id`,
@@ -112,7 +467,7 @@ const LIMITED: Partial<Record<BatchOrder, { col: string; of: (p: BatchPick) => u
   picked: { col: 'id', of: (p) => (p.ids ?? []).map((i) => i - WAITING_ID) },
 };
 
-/** The same choice in code, for showing who a proposed batch would take: `waiting` oldest first. */
+/** The same choice in code, for showing who a proposed batch would take: `waiting` oldest first (in line, for `line`). */
 export function pickFrom<T extends { id: number; city: string; source: string; poster: string | null; joined_at: Date }>(waiting: T[], size: number, order: BatchOrder, pick: BatchPick = {}): T[] {
   const lim = LIMITED[order];
   const allowed = lim ? new Set(lim.of(pick).map(String)) : null;
@@ -135,11 +490,19 @@ export function inviteCode(): string {
  * get a code, and their emails are queued for the job. Returns the batch's number and how many it took.
  */
 export async function sendBatch(tx: Queryable, size: number, order: BatchOrder, proposedBy: string, at: Date, pick: BatchPick = {}): Promise<{ number: number; size: number }> {
-  const lim = LIMITED[order];
-  const { rows: next } = await tx.query<{ id: number; joined_at: Date; source: string }>(
-    `SELECT id, joined_at, source FROM command.waitlist WHERE batch IS NULL${lim ? ` AND ${lim.col}::text = ANY($2::text[])` : ''} ORDER BY ${ORDER_BY[order]} LIMIT $1 FOR UPDATE`,
-    lim ? [size, lim.of(pick).map(String)] : [size],
-  );
+  const lim = order === 'line' ? undefined : LIMITED[order];
+  let next: { id: number; joined_at: Date; source: string }[];
+  if (order === 'line') {
+    // the line is worked out first (a window over everyone waiting can't be locked), then its first `size` are locked
+    const ids = (await readLine(tx)).slice(0, size).map((w) => w.id);
+    const { rows } = await tx.query<{ id: number; joined_at: Date; source: string }>(`SELECT id, joined_at, source FROM command.waitlist WHERE id = ANY($1::int[]) AND ${WAITING_SQL} FOR UPDATE`, [ids]);
+    next = ids.map((id) => rows.find((r) => r.id === id)).filter((r): r is NonNullable<typeof r> => !!r);
+  } else {
+    ({ rows: next } = await tx.query<{ id: number; joined_at: Date; source: string }>(
+      `SELECT id, joined_at, source FROM command.waitlist WHERE ${WAITING_SQL}${lim ? ` AND ${lim.col}::text = ANY($2::text[])` : ''} ORDER BY ${ORDER_BY[order as Exclude<BatchOrder, 'line'>]} LIMIT $1 FOR UPDATE`,
+      lim ? [size, lim.of(pick).map(String)] : [size],
+    ));
+  }
   if (!next.length) throw Object.assign(new Error('Nobody is waiting, so there’s no batch to send'), { status: 409, code: 'NOBODY_WAITING' });
   const { rows: n } = await tx.query<{ number: number }>('SELECT coalesce(max(number), 0) + 1 AS number FROM command.batches');
   const number = n[0].number;
@@ -154,7 +517,7 @@ export async function sendBatch(tx: Queryable, size: number, order: BatchOrder, 
     for (let tries = 0; ; tries++) {
       const ok = await tx.query(
         `UPDATE command.waitlist SET batch = $2, invite_code = $3, invited_at = $4, email_state = 'queued', email_tries = 0, email_error = NULL
-          WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM command.waitlist WHERE invite_code = $3) RETURNING email`,
+          WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM command.waitlist WHERE invite_code = $3) AND NOT EXISTS (SELECT 1 FROM command.member_invites WHERE code = $3) RETURNING email`,
         [r.id, number, inviteCode(), at],
       );
       if (ok.rows.length) {
@@ -221,8 +584,8 @@ export async function sendInvites(db: Queryable, mail: (m: { to: string; subject
  * the 12 weeks' running total, and who a batch of each size would take.
  */
 export async function waitlistFigures(db: Queryable, now: number): Promise<Record<string, unknown>> {
-  const { rows } = await db.query<{ joined_at: Date; source: string; city: string; batch: number | null }>('SELECT joined_at, source, city, batch FROM command.waitlist ORDER BY joined_at, id');
-  const waiting = rows.filter((r) => r.batch == null);
+  const { rows } = await db.query<{ joined_at: Date; source: string; city: string; batch: number | null; invite_code: string | null }>('SELECT joined_at, source, city, batch, invite_code FROM command.waitlist ORDER BY joined_at, id');
+  const waiting = rows.filter((r) => r.batch == null && r.invite_code == null);
   const days = waiting.map((r) => (now - new Date(r.joined_at).getTime()) / DAY).sort((a, b) => a - b);
   const median = days.length ? Math.round(days.length % 2 ? days[(days.length - 1) / 2] : (days[days.length / 2 - 1] + days[days.length / 2]) / 2) : 0;
   const bucket = (lo: number, hi: number) => days.filter((d) => d >= lo && d < hi).length;
@@ -248,6 +611,9 @@ export async function waitlistFigures(db: Queryable, now: number): Promise<Recor
     'members.waitlist.over_4_weeks': days.filter((d) => d >= 28).length,
     'members.waitlist.wait_buckets': [['< 1 wk', bucket(0, 7)], ['1–2 wks', bucket(7, 14)], ['2–3 wks', bucket(14, 21)], ['3–4 wks', bucket(21, 28)], ['4–6 wks', bucket(28, 42)], ['6 wks +', bucket(42, 1e9)]],
     'members.waitlist.sources': [['Poster', waiting.filter((r) => r.source === 'poster').length], ['Website', waiting.filter((r) => r.source !== 'poster').length]],
+    // the useclear.org sources, counted on their own (Website above still counts them, as the page draws two)
+    'members.waitlist.site_sources': [['Clear Money', 'money'], ['Shared links', 'share'], ['Ads', 'ad'], ['Member invites', 'invite']].map(([label, k]) => [label, rows.filter((r) => r.source === k).length]),
+    'members.invites.flags': await inviteChainFlags(db),
     // the three biggest cities, then everyone else, as the page's bar draws them
     'members.waitlist.cities': [...cities.slice(0, 3), ['Other', cities.slice(3).reduce((a, [, n]) => a + n, 0)]],
     'members.weekly.waitlist_total': weekly,

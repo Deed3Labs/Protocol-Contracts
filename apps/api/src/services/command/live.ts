@@ -7,6 +7,8 @@ import { indexerCatchUp } from '../../jobs/commandIndexer.js';
 import { githubCatchUp } from '../../jobs/commandGithub.js';
 import { liveChainReader } from './onchain.js';
 import { memberStore } from '../memberStore.js';
+import { resolveMemberAuthSubject } from '../../middleware/memberCapabilities.js';
+import { memberInvitesRouter } from '../../routes/memberInvites.js';
 import { sendMail } from './mail.js';
 import { liveMemberSource } from './memberSource.js';
 import { readDeploys } from './deploys.js';
@@ -38,6 +40,14 @@ export function liveCommandCatalogRouter() {
 
 export function liveCommandJoinRouter() {
   return commandJoinRouter({ db: merchantDb, limit: limitByAddress('command-join', 60_000, 5) });
+}
+
+/** A member's invite codes, for the member app: signed in as a member (mounted behind requireAuth). */
+export function liveMemberInvitesRouter() {
+  return memberInvitesRouter({
+    db: merchantDb,
+    memberId: async (req) => (await memberStore.getMemberByAuthSubject(await resolveMemberAuthSubject(req)))?.id ?? null,
+  });
 }
 
 export function liveCommandRouter() {
