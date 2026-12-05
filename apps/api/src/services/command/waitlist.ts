@@ -384,7 +384,7 @@ export interface InviteAllowance {
   /** How many a member gets when their invites unlock (invites_count), and when that is (invites_unlock). */
   count: number;
   unlock: InviteUnlock;
-  /** How many more they earn (invites_bonus) for every `every` invitees who become members (invites_bonus_every). */
+  /** How many more they earn (invites_bonus) for every `every` invitees who activate (invites_bonus_every). */
   bonus: number;
   every: number;
 }
@@ -397,10 +397,11 @@ export async function inviteAllowance(db: Queryable): Promise<InviteAllowance> {
     const n = Number(v.get(id) ?? 0);
     return Number.isFinite(n) && n >= min ? Math.floor(n) : 0;
   };
-  return { count: whole('invites_count', 1), unlock: v.get('invites_unlock') === 'Signup' ? 'Signup' : 'Activation', bonus: whole('invites_bonus', 1), every: whole('invites_bonus_every', 1) };
+  // at sign-up unless Command says otherwise: a member's first invites come when they finish onboarding (Kai, 2026-12-05)
+  return { count: whole('invites_count', 1), unlock: v.get('invites_unlock') === 'Activation' ? 'Activation' : 'Signup', bonus: whole('invites_bonus', 1), every: whole('invites_bonus_every', 1) };
 }
 
-/** A member's whole allowance: what unlocks, plus `bonus` for every `every` of their invitees who became members. */
+/** A member's whole allowance: what unlocks, plus `bonus` for every `every` of their invitees who activated. */
 export const allowanceFor = (a: InviteAllowance, converted: number) => a.count + (a.bonus && a.every ? Math.floor(converted / a.every) * a.bonus : 0);
 
 export interface MemberInviteRow {
@@ -417,7 +418,7 @@ export interface MemberInvites {
   unlocked: boolean;
   /** How many more codes they can make. */
   left: number;
-  /** How many of the people they invited became members, and how many more until they earn more invites (null when nothing more can be earned). */
+  /** How many of the people they invited have activated, and how many more until they earn more invites (null when nothing more can be earned). */
   converted: number;
   untilMore: number | null;
   invites: MemberInviteRow[];
@@ -428,13 +429,13 @@ export async function memberInvites(db: Queryable, memberId: number, env: Record
   const a = await inviteAllowance(db);
   const activated = (await db.query('SELECT 1 FROM command.member_activations WHERE member_id = $1', [memberId])).rows.length > 0;
   const unlocked = a.unlock === 'Signup' || activated;
-  const { rows } = await db.query<{ code: string; created_at: Date; redeemed_at: Date | null; became_member_at: Date | null }>(
-    `SELECT i.code, i.created_at, i.redeemed_at, w.became_member_at FROM command.member_invites i
-       LEFT JOIN command.waitlist w ON w.id = i.waitlist_id
+  const { rows } = await db.query<{ code: string; created_at: Date; redeemed_at: Date | null; activated_at: Date | null }>(
+    `SELECT i.code, i.created_at, i.redeemed_at, i.activated_at FROM command.member_invites i
       WHERE i.member_id = $1 ORDER BY i.created_at, i.id`,
     [memberId],
   );
-  const converted = rows.filter((r) => r.redeemed_at && r.became_member_at).length;
+  // an invitee counts once they activate (a bank connected, a deposit, a $5 transaction), not when they sign up
+  const converted = rows.filter((r) => r.redeemed_at && r.activated_at).length;
   const allowance = allowanceFor(a, converted);
   return {
     allowance,
@@ -471,9 +472,10 @@ export async function createMemberInvite(db: Db, memberId: number, now: Date, en
 }
 
 /**
- * A member activated (direct deposit or first clearing). Unlocks their invites when the allowance
- * says "at activation", and marks the invite they joined with as activated: the hook a reward to the
- * inviter will hang on (no reward yet). Nothing calls this yet; the activation events will.
+ * A member activated (activation.ts: a bank connected, a deposit, or a transaction of $5 or more), the
+ * first time only. Unlocks their invites when the allowance says "at activation", and marks the invite
+ * they joined with as activated: that counts toward their inviter's earned invites, and is the hook a
+ * reward to the inviter will hang on (no reward yet).
  */
 export async function recordActivation(db: Queryable, m: { memberId: number; email?: string | null; how?: string }, at: Date): Promise<{ inviterMemberId: number | null }> {
   await db.query('INSERT INTO command.member_activations (member_id, activated_at, how) VALUES ($1, $2, $3) ON CONFLICT (member_id) DO NOTHING', [m.memberId, at, m.how ?? '']);

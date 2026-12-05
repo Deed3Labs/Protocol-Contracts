@@ -46,7 +46,13 @@ export function liveCommandJoinRouter() {
 export function liveMemberInvitesRouter() {
   return memberInvitesRouter({
     db: merchantDb,
-    memberId: async (req) => (await memberStore.getMemberByAuthSubject(await resolveMemberAuthSubject(req)))?.id ?? null,
+    memberId: async (req) => {
+      const member = await memberStore.getMemberByAuthSubject(await resolveMemberAuthSubject(req));
+      if (!member) return null;
+      // a member's invites come once they've finished signing up (onboarding submitted)
+      if (member.status === 'ONBOARDING') throw Object.assign(new Error('Your invites unlock once you finish signing up'), { status: 403, code: 'INVITES_LOCKED' });
+      return member.id;
+    },
   });
 }
 

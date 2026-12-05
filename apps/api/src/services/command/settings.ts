@@ -56,10 +56,10 @@ export const SETTINGS: SettingDef[] = [
   { id: 'line_boost_cap', sec: 'members', t: 'Most referrals that count for one person', d: 'Referrals past this don’t move them further', kind: 'num', min: 0, unit: 'referral', used: ['members'] },
   { id: 'invites_count', sec: 'members', t: 'Invites each member can send', d: 'Single-use codes that skip the waitlist, when their invites unlock', kind: 'num', min: 0, unit: 'invite', used: ['members'] },
   // migration 0089 (Kai, 2026-12-05): more invites as a member's invitees become members, and the gate
-  { id: 'invites_bonus', sec: 'members', t: 'More invites a member earns', d: 'Each time enough of the people they invited become members', kind: 'num', min: 0, unit: 'invite', used: ['members'] },
-  { id: 'invites_bonus_every', sec: 'members', t: 'Invitees who must become members to earn more', d: 'Counted across all of a member’s invites', kind: 'num', unit: 'member', used: ['members'] },
+  { id: 'invites_bonus', sec: 'members', t: 'More invites a member earns', d: 'Each time enough of the people they invited activate', kind: 'num', min: 0, unit: 'invite', used: ['members'] },
+  { id: 'invites_bonus_every', sec: 'members', t: 'Invitees who must activate to earn more', d: 'Counted across all of a member’s invites', kind: 'num', unit: 'member', used: ['members'] },
   { id: 'signup_gate', sec: 'members', t: 'Who can sign up', d: 'Invite only: a sent batch, a member’s invite, or someone let in by name. Applies only where the API runs with ONBOARDING_GATE=on', kind: 'choice', opts: ['Invite only', 'Open'], used: ['members'] },
-  { id: 'invites_unlock', sec: 'members', t: 'A member’s invites unlock', d: 'At sign-up, or once they activate (direct deposit or first clearing)', kind: 'choice', opts: ['Signup', 'Activation'], used: ['members'] },
+  { id: 'invites_unlock', sec: 'members', t: 'A member’s invites unlock', d: 'At sign-up (once onboarding is done), or once they activate (a bank connected, a deposit, or a $5 transaction)', kind: 'choice', opts: ['Signup', 'Activation'], used: ['members'] },
   { id: 'exports', sec: 'members', t: 'Data exports need a second person', d: 'Any list with names, emails or phone numbers', kind: 'lock', v: 'Always', why: 'Set by the privacy policy', where: 'records/docs', used: ['members', 'records'] },
   { id: 'margin', sec: 'shop', t: 'Target margin', d: 'Products under it are flagged', kind: 'pct', used: ['shop'] },
   { id: 'buffer', sec: 'shop', t: 'Reorder buffer', d: 'On top of the supplier’s lead time', kind: 'num', unit: 'week', used: ['shop'] },
@@ -312,8 +312,8 @@ export const FIRST: Record<string, number | boolean | string> = {
   passkey: true, session: 12, again: true, rotate: 90, newdev: true, reason: true, digest: '07:00',
   // the profile (migration 0068): unset
   org_name: '', org_site: '', org_help: '', org_tz: '', org_fy: '', org_cur: '',
-  // the waitlist (migration 0088, its 0s made 5 by 0089 before anyone set them)
-  line_boost: 5, invites_count: 5, invites_unlock: 'Activation',
+  // the waitlist (migration 0088, its 0s made 5 and its unlock made Signup by 0089 before anyone set them)
+  line_boost: 5, invites_count: 5, invites_unlock: 'Signup',
   // the referral cap, the invite bonus and the gate (migration 0089)
   line_boost_cap: 10, invites_bonus: 5, invites_bonus_every: 3, signup_gate: 'Invite only',
 };

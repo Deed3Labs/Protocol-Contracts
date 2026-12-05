@@ -1272,7 +1272,7 @@ function makeGrowth() {
     keep: 100,
     spent: 67
   }];
-  const HOW = L ? L.COH_HOW : [['Connected a bank', 71, 89, 'var(--fg)'], ['Added $5', 38, 68, 'var(--land)'], ['Direct deposit', 15, 100, 'var(--live)']];
+  const HOW = L ? L.COH_HOW : [['Connected a bank', 71, 89, 'var(--fg)'], ['Spent $5', 38, 68, 'var(--land)'], ['Direct deposit', 15, 100, 'var(--live)']];
   // everyone activated, all weeks: the share each filtered view scales the activation counts by
   const ACT_ALL = L ? COH.reduce((s, c) => s + c.act, 0) : 124;
   const TAU = 6;

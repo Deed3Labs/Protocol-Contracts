@@ -4,8 +4,8 @@
 -- (or become a member), while they're still waiting or a member. Each moves the sharer up line_boost
 -- places (5), for at most line_boost_cap referrals (10). A referral from the sharer's own network (the
 -- same join IP, kept only as a keyed hash) doesn't count.
--- Invites: a member gets 5 when they activate, and 5 more for every 3 people who joined with their
--- codes and became members.
+-- Invites: a member gets 5 when they finish onboarding, and 5 more for every 3 people who joined with
+-- their codes and activated (a bank connected, a deposit, or a transaction of $5 or more).
 -- The gate: signing up is invite-only where the environment turns it on (ONBOARDING_GATE=on). A new
 -- member must be in a sent batch, hold a redeemed member invite, or be let in by name here.
 
@@ -19,6 +19,7 @@ ALTER TABLE command.waitlist ADD COLUMN join_ip_hash TEXT;
 -- 0088's defaults become Kai's, only where no one has changed them.
 UPDATE command.settings SET value = '5' WHERE id = 'line_boost' AND value = '0';
 UPDATE command.settings SET value = '5' WHERE id = 'invites_count' AND value = '0';
+UPDATE command.settings SET value = '"Signup"' WHERE id = 'invites_unlock' AND value = '"Activation"';
 
 INSERT INTO command.settings (id, value) VALUES
   ('line_boost_cap', '10'),

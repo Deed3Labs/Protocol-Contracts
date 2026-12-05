@@ -28,7 +28,7 @@ import {
  * The waitlist's three rules (Kai, 2026-12-05; migration 0089):
  *   referrals  count once the referred person confirms their email or becomes a member, 5 places each,
  *              at most 10, and not from the sharer's own join IP
- *   invites    5 when a member activates, 5 more for every 3 invitees who become members, capped
+ *   invites    5 when a member finishes onboarding, 5 more for every 3 invitees who activate, capped
  *   the gate   invite-only sign-up where ONBOARDING_GATE=on: a sent batch, a redeemed invite or let in
  */
 
@@ -57,7 +57,7 @@ const idOf = async (e: string) => (await db.query<any>(`SELECT id FROM command.w
 const name = (e: string) => e.split('@')[0];
 
 describe('the defaults migration 0089 sets', () => {
-  test('5 places a referral, at most 10; 5 invites at activation, 5 more for every 3; invite-only', async () => {
+  test('5 places a referral, at most 10; 5 invites at sign-up, 5 more for every 3; invite-only', async () => {
     const { rows } = await db.query<any>(
       `SELECT id, value FROM command.settings WHERE id IN ('line_boost', 'line_boost_cap', 'invites_count', 'invites_unlock', 'invites_bonus', 'invites_bonus_every', 'signup_gate') ORDER BY id`,
     );
@@ -65,7 +65,7 @@ describe('the defaults migration 0089 sets', () => {
       line_boost: 5,
       line_boost_cap: 10,
       invites_count: 5,
-      invites_unlock: 'Activation',
+      invites_unlock: 'Signup',
       invites_bonus: 5,
       invites_bonus_every: 3,
       signup_gate: 'Invite only',
@@ -82,7 +82,7 @@ const reset = async () => {
   await db.exec(`DELETE FROM command.waitlist_mail; DELETE FROM command.invite_signals; DELETE FROM command.member_invites; DELETE FROM command.member_activations;
     UPDATE command.waitlist SET referred_by = NULL; DELETE FROM command.waitlist; DELETE FROM command.form_submissions; DELETE FROM command.batches;
     DELETE FROM command.signup_allow;`);
-  for (const [id, v] of Object.entries({ line_boost: 5, line_boost_cap: 10, invites_count: 5, invites_unlock: 'Activation', invites_bonus: 5, invites_bonus_every: 3, signup_gate: 'Invite only' }))
+  for (const [id, v] of Object.entries({ line_boost: 5, line_boost_cap: 10, invites_count: 5, invites_unlock: 'Signup', invites_bonus: 5, invites_bonus_every: 3, signup_gate: 'Invite only' }))
     await setting(id, v);
   now = T0;
 };
@@ -216,25 +216,32 @@ describe('member invites', () => {
     expect((await join(db, { as: 'member', email, source: 'money', invite: code }, now)).status).toBe('invited');
   };
 
-  test('none until the member activates, then 5, and no more', async () => {
-    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, unlocked: false, left: 0 });
-    await expect(createMemberInvite(db, 7, now)).rejects.toMatchObject({ status: 403, code: 'INVITES_LOCKED' });
-    await recordActivation(db, { memberId: 7, how: 'direct deposit' }, now);
-    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, unlocked: true, left: 5, converted: 0, untilMore: 3 });
+  test('5 at sign-up, and no more', async () => {
+    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, unlock: 'Signup', unlocked: true, left: 5, converted: 0, untilMore: 3 });
     for (let i = 0; i < 5; i++) await createMemberInvite(db, 7, now);
     await expect(createMemberInvite(db, 7, now)).rejects.toMatchObject({ status: 409, code: 'NO_INVITES_LEFT' });
   });
 
-  test('5 more for every 3 invitees who become members; redeeming alone doesn’t count', async () => {
-    await recordActivation(db, { memberId: 7 }, now);
+  test('set to unlock at activation instead, none until the member activates', async () => {
+    await setting('invites_unlock', 'Activation');
+    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, unlocked: false, left: 0 });
+    await expect(createMemberInvite(db, 7, now)).rejects.toMatchObject({ status: 403, code: 'INVITES_LOCKED' });
+    await recordActivation(db, { memberId: 7, how: 'deposit' }, now);
+    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, unlocked: true, left: 5 });
+  });
+
+  test('5 more for every 3 invitees who activate; redeeming or becoming a member doesn’t count', async () => {
     const codes = [];
     for (let i = 0; i < 5; i++) codes.push((await createMemberInvite(db, 7, now)).code);
     for (let i = 0; i < 4; i++) await invitee(codes[i], `inv${i}@example.com`);
     expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, left: 0, converted: 0 });
-    await markBecameMemberByEmail(db, 'inv0@example.com', now);
-    await markBecameMemberByEmail(db, 'inv1@example.com', now);
+    // signing up isn't activating
+    for (let i = 0; i < 4; i++) await markBecameMemberByEmail(db, `inv${i}@example.com`, now);
+    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, left: 0, converted: 0 });
+    await recordActivation(db, { memberId: 100, email: 'inv0@example.com', how: 'bank' }, now);
+    await recordActivation(db, { memberId: 101, email: 'inv1@example.com', how: 'five' }, now);
     expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, left: 0, converted: 2, untilMore: 1 });
-    await markBecameMemberByEmail(db, 'Inv2@Example.com', now);
+    await recordActivation(db, { memberId: 102, email: 'Inv2@Example.com', how: 'deposit' }, now);
     expect(await memberInvites(db, 7)).toMatchObject({ allowance: 10, left: 5, converted: 3, untilMore: 3 });
     for (let i = 0; i < 5; i++) await createMemberInvite(db, 7, now);
     await expect(createMemberInvite(db, 7, now)).rejects.toMatchObject({ status: 409, code: 'NO_INVITES_LEFT' });

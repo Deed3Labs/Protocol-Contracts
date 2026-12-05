@@ -6,8 +6,8 @@ import { createMemberInvite, memberInvites } from '../services/command/waitlist.
 /*
  * A member's invites ("skip the line", PROMPT-api-waitlist.md item 4): the member app lists a member's
  * single-use codes and makes new ones, up to the allowance Command sets: invites_count when they unlock
- * (invites_unlock: at activation by default), plus invites_bonus more for every invites_bonus_every of
- * their invitees who became members (5, 5 and 3, migration 0089). Each is shared as useclear.org/i/<code>,
+ * (invites_unlock: at sign-up, once onboarding is submitted, by default), plus invites_bonus more for
+ * every invites_bonus_every of their invitees who activate (5, 5 and 3, migration 0089). Each is shared as useclear.org/i/<code>,
  * which opens the site's invite page with the code filled in.
  *
  * TODO(member app): the Invites screen isn't wired yet. GET /api/members/me/invites for the list and
