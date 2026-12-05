@@ -15,7 +15,7 @@ let base = '';
 let db: Db;
 let off: string | null = null;
 let down = false;
-const NOW: SiteNow = { people: [{ page: '/join', ch: 'Posters' }], mins: Array.from({ length: 30 }, (_, i) => (i === 29 ? 1 : 0)), wk: 2, feed: [], at: 1 };
+const NOW: SiteNow = { people: [{ site: 'useclear.org', page: '/join', ch: 'Posters' }], mins: Array.from({ length: 30 }, (_, i) => (i === 29 ? 1 : 0)), wk: 2, feed: [], sites: [], at: 1 };
 
 beforeAll(async () => {
   ({ db } = await testDb());

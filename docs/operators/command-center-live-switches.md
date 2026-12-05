@@ -89,7 +89,7 @@ it is off and why.
 | `stripe` | 5 min | `COMMAND_STRIPE_KEY`, else `STRIPE_SECRET_KEY` | The key is not a test key |
 | `shop` | 5 min | `COMMAND_SHOP_STRIPE_KEY`, else `SHOP_STRIPE_SECRET_KEY` | Neither is set. A live or a test key is accepted |
 | `catalog` | 5 min | `COMMAND_SHOP_CATALOG_URL` (the site's catalog unless set); `COMMAND_CATALOG_TOKEN` to include drafts | The URL is `off` |
-| `site`, `apps` | 15 min (`COMMAND_SITE_MINUTES`) | `UMAMI_API_URL`, `UMAMI_USERNAME`, `UMAMI_PASSWORD`, and the site's or apps' website ids | Any of them is not set |
+| `site`, `apps` | 15 min (`COMMAND_SITE_MINUTES`) | `UMAMI_API_URL`, `UMAMI_USERNAME`, `UMAMI_PASSWORD`, and the sites' (`UMAMI_WEBSITE_ID` useclear.org, `UMAMI_COOP_WEBSITE_ID` coop.useclear.org; either is enough) or apps' website ids | Any of them is not set |
 
 **The money feeds read sandboxes only.** Plaid, Bridge, Lithic and Stripe each call their
 provider's sandbox or test mode, and each turns itself off when given a live key

@@ -859,3 +859,21 @@ strips and a row to both needs lists. Ported; where the app differs:
   visual check of Money → Overview differs from the reference by the chips' strip.
 - The Credit Settlement Account's copy follows the brief: "funded before each daily card cut-off" (migration
   0085 updates the stored row), and its panel says what it is funded to.
+
+## Growth reads both sites (2026-12-04)
+
+Since the domain move, useclear.org is Clear Money (clearpath-website `apps/money`) and the co-op's site is
+coop.useclear.org (`apps/coop`). Each is its own Umami website: useclear.org keeps the website Growth always read
+(`UMAMI_WEBSITE_ID`, so its history stays useclear.org's), and coop.useclear.org has a new one
+(`UMAMI_COOP_WEBSITE_ID`). Kai's call: both, side by side in Growth.
+
+- **The site feed reads each website** and sends the figures for the two together, as before, plus
+  `growth.sites`: each site's own Traffic figures. Every read is asked once a sync per website; the two together
+  are added from the same reads (counts summed, events kept apart by site so no session spans two).
+- **Traffic** has a card per site, side by side: its 30 days' visits, joins, bounced, phone share and 12 weeks of
+  visits, and where most come from and start. The property switch (Both sites, useclear.org, coop.useclear.org)
+  builds Traffic again from one site's own figures, not a share of both scaled down. Every other tab draws both;
+  leaving Traffic goes back to both.
+- **Right now** reads both real-time views; a co-op page carries its host (`coop.useclear.org/shops`).
+- A person on both sites is a visitor on each (Umami doesn't follow anyone across websites), so the two together
+  can count someone twice. The source note says so.

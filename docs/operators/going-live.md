@@ -200,8 +200,9 @@ recorded as a request and says so.
 
 The member and merchant apps load Umami from `VITE_UMAMI_SRC` and `VITE_UMAMI_WEBSITE_ID`, and only
 on their live hostnames. The API reads visits back for the Command Center with `UMAMI_API_URL`,
-`UMAMI_USERNAME`, `UMAMI_PASSWORD` and the site ids (`UMAMI_WEBSITE_ID`, `UMAMI_MEMBER_WEBSITE_ID`,
-`UMAMI_MERCHANT_WEBSITE_ID`).
+`UMAMI_USERNAME`, `UMAMI_PASSWORD` and the website ids: `UMAMI_WEBSITE_ID` (useclear.org, Clear Money),
+`UMAMI_COOP_WEBSITE_ID` (coop.useclear.org), `UMAMI_MEMBER_WEBSITE_ID` and `UMAMI_MERCHANT_WEBSITE_ID`. Command's
+Umami user must be able to see every one of them.
 
 ### Off until set
 
