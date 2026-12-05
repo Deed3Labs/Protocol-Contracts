@@ -41,8 +41,8 @@ const umami = (async (url: string, init?: RequestInit) => {
     expireOnce = false;
     return json({ error: 'expired' }, 401);
   }
-  if (u.pathname === '/api/realtime/site-1') return json(realtime(u));
-  if (u.pathname === '/api/websites/site-1/stats') return json({ pageviews: 9, visitors: '6', visits: 7 });
+  if (u.pathname === '/api/realtime/site-1' || u.pathname === '/api/realtime/coop-1') return json(realtime(u));
+  if (u.pathname === '/api/websites/site-1/stats' || u.pathname === '/api/websites/coop-1/stats') return json({ pageviews: 9, visitors: '6', visits: 7 });
   return json({ error: 'no' }, 404);
 }) as typeof fetch;
 const ENV = { UMAMI_API_URL: 'https://umami.test/', UMAMI_WEBSITE_ID: 'site-1', UMAMI_USERNAME: 'command', UMAMI_PASSWORD: 'pw' };
@@ -59,9 +59,9 @@ describe('the site right now', () => {
     const r = await siteNow(ENV, umami, () => NOW).read();
     // the typed visit's last event was ten minutes ago: gone
     expect(r.people).toEqual([
-      { page: '/s/:shop', ch: 'Posters' },
-      { page: '/how', ch: 'Search' },
-      { page: '/join', ch: 'Social' },
+      { site: 'useclear.org', page: '/s/:shop', ch: 'Posters' },
+      { site: 'useclear.org', page: '/how', ch: 'Search' },
+      { site: 'useclear.org', page: '/join', ch: 'Social' },
     ]);
     expect(r.mins).toHaveLength(30);
     expect(r.mins[29]).toBe(3);
@@ -84,6 +84,27 @@ describe('the site right now', () => {
     const st = asked.find((u) => u.pathname.endsWith('/stats'))!;
     expect(Number(st.searchParams.get('endAt'))).toBe(NOW - 7 * 86_400_000);
     expect(Number(st.searchParams.get('startAt'))).toBe(NOW - 7 * 86_400_000 - 5 * 60_000);
+  });
+
+  test('both sites: their people side by side, the co-op’s pages under its host, minutes and last week added', async () => {
+    asked.length = 0;
+    const r = await siteNow({ ...ENV, UMAMI_COOP_WEBSITE_ID: 'coop-1' }, umami, () => NOW).read();
+    expect(r.people).toHaveLength(6);
+    expect(r.people.filter((p) => p.site === 'coop.useclear.org').map((p) => p.page)).toEqual(['coop.useclear.org/s/:shop', 'coop.useclear.org/how', 'coop.useclear.org/join']);
+    expect(r.people.filter((p) => p.site === 'useclear.org').map((p) => p.page)).toEqual(['/s/:shop', '/how', '/join']);
+    expect(r.mins[29]).toBe(6);
+    expect(r.mins[29 - 10]).toBe(2);
+    expect(r.wk).toBe(12);
+    // the newest arrivals of either, at most 20; the co-op's home page is its host
+    expect(r.feed).toHaveLength(8);
+    expect(r.feed.map((f) => f.page)).toContain('coop.useclear.org');
+    expect(r.feed.every((f, i) => i === 0 || r.feed[i - 1].at >= f.at)).toBe(true);
+    // each site's own minutes and last week, for Traffic when it shows one site
+    expect(r.sites.map((s) => [s.key, s.mins[29], s.wk])).toEqual([
+      ['useclear.org', 3, 6],
+      ['coop.useclear.org', 3, 6],
+    ]);
+    expect(new Set(asked.filter((u) => u.pathname.startsWith('/api/realtime/')).map((u) => u.pathname))).toEqual(new Set(['/api/realtime/site-1', '/api/realtime/coop-1']));
   });
 
   test('an expired token signs in again once', async () => {
@@ -112,7 +133,7 @@ describe('the site right now', () => {
             failNext = false;
             throw new Error('down');
           }
-          return { people: [], mins: [], wk: 0, feed: [], at: t };
+          return { people: [], mins: [], wk: 0, feed: [], sites: [], at: t };
         },
       },
       15_000,
