@@ -25,8 +25,8 @@ export interface Deploys {
 
 /** Build's projects on Vercel, by the Vercel project's name. */
 export const VERCEL_PROJECTS: Record<string, string> = { app: 'protocol-contracts', merchant: 'clear-merchant', cc: 'clear-command', pay: 'clear-pay', rewards: 'clear-rewards' };
-/** The API's Railway environments: dev (testnet) and production (built from main, whatever its address says). */
-const API_URLS = ['https://protocol-contracts-dev.up.railway.app', 'https://protocol-contracts-preview.up.railway.app'];
+/** The API's Railway environments: dev (testnet, from dev), preview (from preview) and production (from main). Each one's /health names its branch. */
+const API_URLS = ['https://protocol-contracts-dev.up.railway.app', 'https://api-preview.useclear.org', 'https://api.useclear.org'];
 const KEEP_MS = 2 * 60_000;
 const STARTED = new Date().toISOString();
 
@@ -38,7 +38,7 @@ export const buildInfo = (env: Env = process.env) => ({
   startedAt: STARTED,
 });
 
-/** The environment a branch deploys to: dev is the testnet demo, main is production, anything else a preview. */
+/** The environment a branch deploys to: dev is the testnet demo, main is production, anything else (the preview branch included) a preview. */
 export const envOf = (ref: string | null | undefined): DeployEnv => (ref === 'main' ? 'prod' : ref === 'dev' ? 'test' : 'preview');
 
 type VercelDeploy = { readyState?: string; state?: string; created?: number; createdAt?: number; meta?: Record<string, string | undefined> };

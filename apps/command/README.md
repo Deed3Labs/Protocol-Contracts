@@ -44,7 +44,7 @@ It serves on http://localhost:5230.
 | Variable | What |
 |---|---|
 | `VITE_PRIVY_APP_ID` | The Clear app's Privy app, the same one `apps/member` uses |
-| `VITE_API_BASE_URL` | The API: `http://localhost:3001`, or `https://protocol-contracts-dev.up.railway.app` |
+| `VITE_API_BASE_URL` | The API: `http://localhost:3001`, `https://protocol-contracts-dev.up.railway.app` (dev), `https://api-preview.useclear.org` (the `preview` branch) or `https://api.useclear.org` (production) |
 | `VITE_MAP_STYLE_URL` | The merchants map's style. OpenFreeMap's positron unless set |
 | `VITE_MAPBOX_TOKEN` | A Mapbox style's public `pk.` token (a secret `sk.` one is never used) |
 
