@@ -9,6 +9,7 @@ import { recordOverhead, type OrderRow } from './shopModel.js';
 import type { Person } from './store.js';
 import { requestSync } from './feeds.js';
 import { BATCH_ORDERS, sendBatch } from './waitlist.js';
+import { letIn, stopLettingIn } from './signupGate.js';
 import { ActionError } from './actionError.js';
 import { settlementActions } from './settlementActions.js';
 import { overLimit, readSetting, settingsActions } from './settings.js';
@@ -483,6 +484,24 @@ const members: Record<string, Action> = {
     apply: async ({ tx }, b) => {
       const r = await tx.query('DELETE FROM command.member_tags WHERE subject = $1 AND tag = $2 RETURNING 1', [b.subject, b.tag]);
       if (!r.rows.length) throw new ActionError(404, 'NOT_FOUND', 'That tag isn’t on them');
+    },
+  },
+  // The gate's override (migration 0089): let one email sign up without an invite, or stop letting it.
+  // Takes Approve on Members; the audit row says who and why, and the summary names no one.
+  'let-in': {
+    body: z.object({ email: z.string().trim().toLowerCase().email().max(200), why: text(300).min(1) }),
+    level: APPROVE,
+    summary: () => 'Let someone sign up without an invite',
+    apply: async ({ tx, person, at }, b) => {
+      await letIn(tx, b.email, b.why, person.id, at);
+    },
+  },
+  'let-in-off': {
+    body: z.object({ email: z.string().trim().toLowerCase().email().max(200) }),
+    level: APPROVE,
+    summary: () => 'Stopped letting someone sign up without an invite',
+    apply: async ({ tx }, b) => {
+      if (!(await stopLettingIn(tx, b.email))) throw new ActionError(404, 'NOT_FOUND', 'That email isn’t on the list');
     },
   },
   resend: { body: member, summary: () => 'Resend a member’s invite', outbox: true },

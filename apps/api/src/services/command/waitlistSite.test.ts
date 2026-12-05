@@ -58,10 +58,15 @@ const mails = async (email?: string) =>
 const setting = (id: string, value: unknown) => db.query('UPDATE command.settings SET value = $2 WHERE id = $1', [id, JSON.stringify(value)]);
 const reset = async () => {
   await db.exec(`DELETE FROM command.waitlist_mail; DELETE FROM command.invite_signals; DELETE FROM command.member_invites; DELETE FROM command.member_activations;
-    UPDATE command.waitlist SET referred_by = NULL; DELETE FROM command.waitlist; DELETE FROM command.form_submissions; DELETE FROM command.batches;`);
+    UPDATE command.waitlist SET referred_by = NULL; DELETE FROM command.waitlist; DELETE FROM command.form_submissions; DELETE FROM command.batches;
+    DELETE FROM command.signup_allow;`);
+  // the line and invites from 0088's starting point; waitlistRules.test.ts covers 0089's defaults
   await setting('line_boost', 0);
+  await setting('line_boost_cap', 10);
   await setting('invites_count', 0);
   await setting('invites_unlock', 'Activation');
+  await setting('invites_bonus', 5);
+  await setting('invites_bonus_every', 3);
   now = T0;
   member = 7;
 };
@@ -156,6 +161,9 @@ describe('the line', () => {
     }
     const id = async (e: string) => (await db.query<any>(`SELECT id FROM command.waitlist WHERE email = $1`, [`${e}@example.com`])).rows[0].id;
     await db.query(`UPDATE command.waitlist SET referred_by = $1 WHERE email IN ('bo@example.com', 'cy@example.com')`, [await id('di')]);
+    // every request here comes from one address; give each its own, and Bo and Cy confirm their emails (0089)
+    await db.query(`UPDATE command.waitlist SET join_ip_hash = 'ip-' || email`);
+    await db.query(`UPDATE command.waitlist SET confirmed_at = $1 WHERE email IN ('bo@example.com', 'cy@example.com')`, [now]);
     return id;
   };
 
@@ -165,7 +173,7 @@ describe('the line', () => {
     expect(await positionOf(db, await id('di'))).toBe(4);
   });
 
-  test('each referral still waiting moves the sharer up the boost’s places', async () => {
+  test('each confirmed referral still waiting moves the sharer up the boost’s places', async () => {
     const id = await four();
     await setting('line_boost', 1);
     // Di: 4th, two referrals, one place each: 2nd, ahead of Bo who was there

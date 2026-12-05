@@ -33,7 +33,7 @@ import type { ChainReader } from '../services/command/onchain.js';
 import { codeStatus } from '../services/command/github.js';
 import { feedStatus, requestSync, type Feed } from '../services/command/feeds.js';
 import { liveFeeds, plaidWebhook, plaidWebhookKey, shopAddress } from '../services/command/feedSources.js';
-import { join } from '../services/command/waitlist.js';
+import { join, confirmJoin, confirmedPage } from '../services/command/waitlist.js';
 import { cachedSiteNow, type SiteNow } from '../services/command/siteNow.js';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES, publicCatalog, revalidateSite, uploadPhoto } from '../services/command/catalog.js';
 import type { MemberSource } from '../services/command/memberSource.js';
@@ -1601,6 +1601,14 @@ export function commandJoinRouter(deps: { db: () => Promise<Db | null>; limit?: 
     if (p.data.source !== 'money' || r.status === 'kept') return res.status(201).json({ ok: true });
     if (r.status === 'waitlisted') return res.status(201).json({ ok: true, status: r.status, position: r.position, link: r.link });
     res.status(201).json({ ok: true, status: r.status });
+  });
+  // The link in a waitlist email (migration 0089): confirms the address once, then always lands on the
+  // site's joined page, told whether the link was good. A bad or unknown token gets no error page.
+  router.get('/confirm', deps.limit ?? passThrough, async (req, res) => {
+    const db = await deps.db();
+    const ok = !!db && (await confirmJoin(db, String(req.query.t ?? ''), deps.now?.() ?? new Date()).catch(() => false));
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, confirmedPage(ok));
   });
   return router;
 }

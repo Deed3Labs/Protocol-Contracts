@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DAY } from '@clear/command-types';
 import type { Db, Queryable } from '../../db/db.js';
 import { memberAppUrl } from '../memberAppUrl.js';
@@ -16,8 +16,10 @@ import { campaignType } from './siteFeed.js';
  *
  * useclear.org (migration 0088, PROMPT-api-waitlist.md) adds, for the Clear Money site's join:
  *   line    a place in line, with a share link (useclear.org/w/<code>). Someone who joins with it is a
- *           referral, and each referral still waiting or a member moves the sharer up `line_boost`
- *           places (a setting, 0 until it's set). Batches take people in this order by default.
+ *           referral. Once they confirm their email (the link in their waitlist email) or become a
+ *           member, while still waiting or a member, each moves the sharer up `line_boost` places (5),
+ *           for at most `line_boost_cap` referrals (10). One from the sharer's own join IP doesn't count
+ *           (migration 0089). Batches take people in this order by default.
  *   invite  a member's single-use code (useclear.org/i/<code>) skips the line: joining with it emails
  *           the app link at once. A batch's code entered on the site sends its email again.
  *   mail    the site's emails (a new place, a reminder at most once a day an address, an invite),
@@ -94,6 +96,52 @@ const siteBase = (env: Record<string, string | undefined> = process.env) => (env
 export const shareLink = (code: string, env: Record<string, string | undefined> = process.env) => `${siteBase(env)}/w/${encodeURIComponent(code)}`;
 export const memberInviteLink = (code: string, env: Record<string, string | undefined> = process.env) => `${siteBase(env)}/i/${encodeURIComponent(code)}`;
 
+// ── The waitlist's key: confirm links and join IPs (migration 0089) ──────────
+
+let processKey: string | null = null;
+/**
+ * The key confirm links are signed with and join IPs are hashed under: WAITLIST_SECRET, else the
+ * rewards token secret every deployed API already has. Without either (a laptop, a test) a key for this
+ * process alone, so links and IP hashes don't outlive a restart.
+ */
+function waitlistKey(env: Record<string, string | undefined> = process.env): string {
+  const set = (env.WAITLIST_SECRET || env.REWARDS_TOKEN_SECRET || '').trim();
+  if (set) return set;
+  if (env.NODE_ENV === 'production' && !processKey) console.error('[waitlist] WAITLIST_SECRET and REWARDS_TOKEN_SECRET are unset: confirm links won’t survive a restart');
+  return (processKey ??= randomBytes(32).toString('hex'));
+}
+const mac = (label: string, value: string, env?: Record<string, string | undefined>) => createHmac('sha256', waitlistKey(env)).update(`${label}:${value}`).digest('base64url');
+
+/** A join's IP, kept only as a keyed hash: two joins from one place match, the address isn't kept. */
+export const joinIpHash = (ip: string | undefined, env: Record<string, string | undefined> = process.env) => (ip?.trim() ? mac('waitlist-ip', ip.trim(), env) : null);
+
+/** The token in a waitlist row's confirm link: its id and a MAC of it, so nothing secret is stored. */
+export const confirmToken = (id: number, env: Record<string, string | undefined> = process.env) => `${id}.${mac('waitlist-confirm', String(id), env).slice(0, 32)}`;
+
+/** The waitlist row a confirm token names, or null when it isn't one of ours. */
+export function confirmTokenId(token: string, env: Record<string, string | undefined> = process.env): number | null {
+  const m = /^(\d{1,10})\.([A-Za-z0-9_-]{32})$/.exec((token ?? '').trim());
+  if (!m) return null;
+  const want = Buffer.from(confirmToken(Number(m[1]), env).split('.')[1]);
+  const got = Buffer.from(m[2]);
+  return want.length === got.length && timingSafeEqual(want, got) ? Number(m[1]) : null;
+}
+
+/** The link in a waitlist email that confirms the address: the API's confirm route (API_PUBLIC_URL). */
+export const confirmLink = (id: number, env: Record<string, string | undefined> = process.env) =>
+  `${(env.API_PUBLIC_URL || 'https://api.useclear.org').replace(/\/+$/, '')}/api/command/join/confirm?t=${encodeURIComponent(confirmToken(id, env))}`;
+
+/** Where the confirm link lands: the site's joined page, told how it went (s=confirmed or s=confirm_invalid). */
+export const confirmedPage = (ok: boolean, env: Record<string, string | undefined> = process.env) => `${siteBase(env)}/joined?s=${ok ? 'confirmed' : 'confirm_invalid'}`;
+
+/** Someone clicked their confirm link. Once only: clicking again changes nothing. False when the token isn't good. */
+export async function confirmJoin(db: Queryable, token: string, at: Date, env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  const id = confirmTokenId(token, env);
+  if (id == null) return false;
+  const { rows } = await db.query('UPDATE command.waitlist SET confirmed_at = COALESCE(confirmed_at, $2) WHERE id = $1 RETURNING id', [id, at]);
+  return rows.length > 0;
+}
+
 /** An invite code as it was typed: upper case, no spaces, and the dash put back if it was left out. */
 export function normalizeCode(raw: string): string {
   const c = raw.toUpperCase().replace(/[\s-]/g, '');
@@ -147,10 +195,10 @@ export async function join(db: Db | Queryable, j: Join, now: Date): Promise<Join
   const ref = j.ref ? normalizeCode(j.ref) : '';
   const referrer = ref ? (await db.query<{ id: number }>('SELECT id FROM command.waitlist WHERE share_code = $1', [ref])).rows[0]?.id ?? null : null;
   const { rows } = await db.query<{ id: number; share_code: string }>(
-    `INSERT INTO command.waitlist (email, name, zip, city, source, poster, note, joined_at, referred_by, utm_source, utm_medium, utm_campaign)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    `INSERT INTO command.waitlist (email, name, zip, city, source, poster, note, joined_at, referred_by, utm_source, utm_medium, utm_campaign, join_ip_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
      ON CONFLICT (email) DO NOTHING RETURNING id, share_code`,
-    [email, name, zip, city, sourceFor(j, referrer != null, false), j.poster ?? null, (j.note ?? '').trim(), now, referrer, j.utm_source ?? null, j.utm_medium ?? null, j.utm_campaign ?? null],
+    [email, name, zip, city, sourceFor(j, referrer != null, false), j.poster ?? null, (j.note ?? '').trim(), now, referrer, j.utm_source ?? null, j.utm_medium ?? null, j.utm_campaign ?? null, joinIpHash(j.ip)],
   );
   // someone else's request for the same email got there first: theirs is the place
   if (!rows[0]) return { status: 'waiting' };
@@ -207,13 +255,26 @@ export async function lineBoost(db: Queryable): Promise<number> {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-/** Each sharer's referrals that count: people who joined with their link and are still waiting or became members. */
-export async function referralCounts(db: Queryable): Promise<Map<number, number>> {
+/** How many referrals can move one person up: the `line_boost_cap` setting (10), none counted when it's 0. */
+export async function lineBoostCap(db: Queryable): Promise<number> {
+  const { rows } = await db.query<{ value: unknown }>(`SELECT value FROM command.settings WHERE id = 'line_boost_cap'`);
+  const n = Number(rows[0]?.value ?? 0);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/**
+ * Each sharer's referrals that count, up to the cap: people who joined with their link, confirmed their
+ * email or became members, and are still waiting or members. One from the sharer's own join IP doesn't.
+ */
+export async function referralCounts(db: Queryable, cap = Infinity): Promise<Map<number, number>> {
   const { rows } = await db.query<{ referred_by: number; n: number }>(
-    `SELECT referred_by, count(*)::int AS n FROM command.waitlist
-      WHERE referred_by IS NOT NULL AND ((${WAITING_SQL}) OR became_member_at IS NOT NULL) GROUP BY referred_by`,
+    `SELECT r.referred_by, count(*)::int AS n FROM command.waitlist r JOIN command.waitlist s ON s.id = r.referred_by
+      WHERE ((r.batch IS NULL AND r.invite_code IS NULL) OR r.became_member_at IS NOT NULL)
+        AND (r.confirmed_at IS NOT NULL OR r.became_member_at IS NOT NULL)
+        AND (r.join_ip_hash IS NULL OR s.join_ip_hash IS NULL OR r.join_ip_hash <> s.join_ip_hash)
+      GROUP BY r.referred_by`,
   );
-  return new Map(rows.map((r) => [r.referred_by, r.n]));
+  return new Map(rows.map((r) => [r.referred_by, Math.min(r.n, cap)]));
 }
 
 /**
@@ -236,7 +297,7 @@ export async function readLine(db: Queryable): Promise<{ id: number; joined_at: 
   const { rows } = await db.query<{ id: number; joined_at: Date; email: string; source: string }>(
     `SELECT id, joined_at, email, source FROM command.waitlist WHERE ${WAITING_SQL} ORDER BY joined_at, id`,
   );
-  return lineSort(rows, await referralCounts(db), await lineBoost(db));
+  return lineSort(rows, await referralCounts(db, await lineBoostCap(db)), await lineBoost(db));
 }
 
 /** A person's place: how many are waiting ahead of them in line, plus one. 0 when they aren't waiting. */
@@ -265,7 +326,7 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || '';
 const hi = (name: string) => (firstName(name) ? `Hi ${firstName(name)},` : 'Hi,');
 
 /** The emails' words, plain text like the batch invite's. */
-export function siteEmail(kind: MailKind, r: { name: string; position: number; shareCode: string; code?: string | null }, env: Record<string, string | undefined> = process.env) {
+export function siteEmail(kind: MailKind, r: { name: string; position: number; shareCode: string; code?: string | null; confirm?: string | null }, env: Record<string, string | undefined> = process.env) {
   if (kind === 'invited')
     return {
       subject: 'Your invite to Clear',
@@ -279,7 +340,8 @@ export function siteEmail(kind: MailKind, r: { name: string; position: number; s
       '',
       kind === 'waitlisted' ? `You joined the Clear waitlist. ${place}` : `You’re already on the Clear waitlist. ${place}`,
       '',
-      'Share your link. When people join with it, you can move up the line:',
+      ...(r.confirm ? ['Please confirm this is your email:', r.confirm, ''] : []),
+      'Share your link. When people join with it and confirm their email, you move up the line:',
       shareLink(r.shareCode, env),
       '',
       'We email invites in order. Yours will come to this address.',
@@ -291,8 +353,8 @@ export function siteEmail(kind: MailKind, r: { name: string; position: number; s
 
 /** Sends the site's queued emails, and retries failed ones (up to 5 tries, 10 minutes apart). */
 export async function sendSiteMail(db: Queryable, mail: (m: { to: string; subject: string; text: string }) => Promise<void>, now: Date, limit = 25): Promise<{ sent: number; failed: number }> {
-  const { rows } = await db.query<{ id: number; kind: MailKind; email: string; code: string | null; waitlist_id: number | null; name: string | null; share_code: string | null }>(
-    `SELECT m.id, m.kind, m.email, m.code, m.waitlist_id, w.name, w.share_code FROM command.waitlist_mail m LEFT JOIN command.waitlist w ON w.id = m.waitlist_id
+  const { rows } = await db.query<{ id: number; kind: MailKind; email: string; code: string | null; waitlist_id: number | null; name: string | null; share_code: string | null; confirmed_at: Date | null }>(
+    `SELECT m.id, m.kind, m.email, m.code, m.waitlist_id, w.name, w.share_code, w.confirmed_at FROM command.waitlist_mail m LEFT JOIN command.waitlist w ON w.id = m.waitlist_id
       WHERE m.state = 'queued' OR (m.state = 'failed' AND m.tries < $1 AND m.sent_at < $2)
       ORDER BY m.created_at, m.id LIMIT $3`,
     [MAX_TRIES, new Date(now.getTime() - 10 * 60_000), limit],
@@ -302,7 +364,9 @@ export async function sendSiteMail(db: Queryable, mail: (m: { to: string; subjec
   for (const r of rows) {
     try {
       const position = r.kind === 'invited' || r.waitlist_id == null ? 0 : await positionOf(db, r.waitlist_id);
-      await mail({ to: r.email, ...siteEmail(r.kind, { name: r.name ?? '', position, shareCode: r.share_code ?? '', code: r.code }) });
+      // an address not yet confirmed gets the link with each place-in-line email (the reminder is throttled already)
+      const confirm = r.kind !== 'invited' && r.waitlist_id != null && !r.confirmed_at ? confirmLink(r.waitlist_id) : null;
+      await mail({ to: r.email, ...siteEmail(r.kind, { name: r.name ?? '', position, shareCode: r.share_code ?? '', code: r.code, confirm }) });
       await db.query(`UPDATE command.waitlist_mail SET state = 'sent', sent_at = $2, error = NULL, tries = tries + 1 WHERE id = $1`, [r.id, now]);
       sent++;
     } catch (e) {
@@ -317,16 +381,27 @@ export async function sendSiteMail(db: Queryable, mail: (m: { to: string; subjec
 
 export type InviteUnlock = 'Signup' | 'Activation';
 export interface InviteAllowance {
-  /** How many a member gets, and when they unlock (settings invites_count and invites_unlock). */
+  /** How many a member gets when their invites unlock (invites_count), and when that is (invites_unlock). */
   count: number;
   unlock: InviteUnlock;
+  /** How many more they earn (invites_bonus) for every `every` invitees who become members (invites_bonus_every). */
+  bonus: number;
+  every: number;
 }
 export async function inviteAllowance(db: Queryable): Promise<InviteAllowance> {
-  const { rows } = await db.query<{ id: string; value: unknown }>(`SELECT id, value FROM command.settings WHERE id IN ('invites_count', 'invites_unlock')`);
+  const { rows } = await db.query<{ id: string; value: unknown }>(
+    `SELECT id, value FROM command.settings WHERE id IN ('invites_count', 'invites_unlock', 'invites_bonus', 'invites_bonus_every')`,
+  );
   const v = new Map(rows.map((r) => [r.id, r.value]));
-  const count = Number(v.get('invites_count') ?? 0);
-  return { count: Number.isFinite(count) && count > 0 ? Math.floor(count) : 0, unlock: v.get('invites_unlock') === 'Signup' ? 'Signup' : 'Activation' };
+  const whole = (id: string, min: number) => {
+    const n = Number(v.get(id) ?? 0);
+    return Number.isFinite(n) && n >= min ? Math.floor(n) : 0;
+  };
+  return { count: whole('invites_count', 1), unlock: v.get('invites_unlock') === 'Signup' ? 'Signup' : 'Activation', bonus: whole('invites_bonus', 1), every: whole('invites_bonus_every', 1) };
 }
+
+/** A member's whole allowance: what unlocks, plus `bonus` for every `every` of their invitees who became members. */
+export const allowanceFor = (a: InviteAllowance, converted: number) => a.count + (a.bonus && a.every ? Math.floor(converted / a.every) * a.bonus : 0);
 
 export interface MemberInviteRow {
   code: string;
@@ -335,12 +410,16 @@ export interface MemberInviteRow {
   redeemedAt: number | null;
 }
 export interface MemberInvites {
+  /** How many codes they can have in all: the unlocked count plus what they've earned. */
   allowance: number;
   unlock: InviteUnlock;
   /** Whether this member's invites are unlocked: always at Signup, at Activation once they've activated. */
   unlocked: boolean;
   /** How many more codes they can make. */
   left: number;
+  /** How many of the people they invited became members, and how many more until they earn more invites (null when nothing more can be earned). */
+  converted: number;
+  untilMore: number | null;
   invites: MemberInviteRow[];
 }
 
@@ -349,15 +428,21 @@ export async function memberInvites(db: Queryable, memberId: number, env: Record
   const a = await inviteAllowance(db);
   const activated = (await db.query('SELECT 1 FROM command.member_activations WHERE member_id = $1', [memberId])).rows.length > 0;
   const unlocked = a.unlock === 'Signup' || activated;
-  const { rows } = await db.query<{ code: string; created_at: Date; redeemed_at: Date | null }>(
-    'SELECT code, created_at, redeemed_at FROM command.member_invites WHERE member_id = $1 ORDER BY created_at, id',
+  const { rows } = await db.query<{ code: string; created_at: Date; redeemed_at: Date | null; became_member_at: Date | null }>(
+    `SELECT i.code, i.created_at, i.redeemed_at, w.became_member_at FROM command.member_invites i
+       LEFT JOIN command.waitlist w ON w.id = i.waitlist_id
+      WHERE i.member_id = $1 ORDER BY i.created_at, i.id`,
     [memberId],
   );
+  const converted = rows.filter((r) => r.redeemed_at && r.became_member_at).length;
+  const allowance = allowanceFor(a, converted);
   return {
-    allowance: a.count,
+    allowance,
     unlock: a.unlock,
     unlocked,
-    left: unlocked ? Math.max(0, a.count - rows.length) : 0,
+    left: unlocked ? Math.max(0, allowance - rows.length) : 0,
+    converted,
+    untilMore: a.bonus && a.every ? a.every - (converted % a.every) : null,
     invites: rows.map((r) => ({ code: r.code, link: memberInviteLink(r.code, env), createdAt: new Date(r.created_at).getTime(), redeemedAt: r.redeemed_at ? new Date(r.redeemed_at).getTime() : null })),
   };
 }
@@ -398,6 +483,15 @@ export async function recordActivation(db: Queryable, m: { memberId: number; ema
     [m.email.trim().toLowerCase(), at],
   );
   return { inviterMemberId: rows[0]?.member_id ?? null };
+}
+
+/**
+ * Someone finished onboarding: their waitlist place, found by the email they signed in with, became a
+ * member. That is what counts toward their inviter's earned invites, and toward a referral.
+ */
+export async function markBecameMemberByEmail(db: Queryable, email: string, at: Date): Promise<boolean> {
+  const { rows } = await db.query('UPDATE command.waitlist SET became_member_at = $2 WHERE email = $1 AND became_member_at IS NULL RETURNING id', [email.trim().toLowerCase(), at]);
+  return rows.length > 0;
 }
 
 /** The member app sent back a code at onboarding: that waitlist row became a member (its referrals count for whoever shared). */

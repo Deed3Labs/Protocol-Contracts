@@ -5,7 +5,8 @@ import { generateHandle } from '../services/handles.js';
 import { onboardInBackground } from '../services/chain/creditOnboarding.js';
 import { Router, type Request, type Response } from 'express';
 import { merchantDb } from '../config/merchantDb.js';
-import { markBecameMember } from '../services/command/waitlist.js';
+import { markBecameMember, markBecameMemberByEmail } from '../services/command/waitlist.js';
+import { gateOn, onboardingRefusal } from '../services/command/signupGate.js';
 import {
   type CreateMemberWalletLinkChallengeInput,
   type CreateMemberWalletLinkHandoffInput,
@@ -48,14 +49,28 @@ function buildMemberAuthInput(req: Request) {
   };
 }
 
-/** Marks the waitlist row an onboarding invite code belongs to as a member, best-effort. */
-async function markInviteJoined(code: string): Promise<void> {
+/**
+ * Someone finished onboarding: their waitlist place became a member, found by the email they signed in
+ * with and by the invite code they came with, best-effort. It counts toward their inviter's earned
+ * invites and the sharer's referrals (command.waitlist.became_member_at).
+ */
+async function markJoined(email: string | null, code: string | null): Promise<void> {
   try {
     const db = await merchantDb();
-    if (db) await markBecameMember(db, code, new Date());
+    if (!db) return;
+    const at = new Date();
+    if (email) await markBecameMemberByEmail(db, email, at);
+    if (code) await markBecameMember(db, code, at);
   } catch (error) {
-    console.warn('[members] couldn’t mark the invite as joined:', (error as Error).message);
+    console.warn('[members] couldn’t mark the waitlist place as joined:', (error as Error).message);
   }
+}
+
+/** The email someone signed in with, else the one on their account. */
+async function signedInEmail(req: Request): Promise<string | null> {
+  if (req.auth?.email) return req.auth.email;
+  const wallet = req.auth?.walletAddress;
+  return wallet ? ((await memberStore.getContactByWallet(wallet).catch(() => null))?.email ?? null) : null;
 }
 
 async function resolveMemberAuthSubject(req: Request): Promise<string> {
@@ -567,9 +582,7 @@ router.patch('/me/onboarding', async (req: Request, res: Response) => {
     const authSubject = await resolveMemberAuthSubject(req);
     const onboarding = await memberStore.updateOnboardingByAuthSubject(authSubject, patch);
     const capabilities = await memberStore.getCapabilitiesByAuthSubject(authSubject);
-    // the invite they came with: that waitlist place became a member, so it counts for whoever shared
-    // the link they joined with (command.waitlist.became_member_at). Never holds up onboarding.
-    if (inviteCode) void markInviteJoined(inviteCode);
+    // the invite code is kept here; the waitlist place becomes a member when they finish (submit)
     res.json({ onboarding, capabilities });
   } catch (error) {
     handleMemberRouteError(res, error);
@@ -581,7 +594,15 @@ router.post('/me/onboarding/submit', async (req: Request, res: Response) => {
 
   try {
     const authSubject = await resolveMemberAuthSubject(req);
+    // Invite-only where this API runs with ONBOARDING_GATE=on (services/command/signupGate.ts): a new
+    // member needs a sent batch, a redeemed member invite or to be let in by name. Someone who finished
+    // before is never stopped.
+    const before = await memberStore.getOnboardingByAuthSubject(authSubject);
+    const email = await signedInEmail(req);
+    const refusal = await onboardingRefusal({ gate: gateOn(), completed: !!before?.completedAt, email, db: merchantDb });
+    if (refusal) return res.status(refusal.status).json(refusal.body);
     const account = await memberStore.submitOnboardingByAuthSubject(authSubject);
+    if (!before?.completedAt) void markJoined(email, before?.inviteCode ?? null);
 
     // A member exists, therefore a cycle is running — which was the product's claim and not yet
     // true of anybody. Opening the line here is what makes it so.
