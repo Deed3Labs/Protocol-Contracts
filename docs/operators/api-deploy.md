@@ -5,6 +5,25 @@ The API (`apps/api`) runs on Railway as a Docker image. Its build and deploy set
 [`apps/api/Dockerfile`](../../apps/api/Dockerfile). Which variables decide test or real money is in
 [Going live](./going-live.md).
 
+## Environments
+
+The Railway project has one environment per long-lived branch. Changes reach them as pull requests,
+feature branch → `dev` → `preview` → `main`.
+
+| Environment | Deploys from | Domain | Database | Chain | Money providers |
+|---|---|---|---|---|---|
+| `dev` | `dev` | `protocol-contracts-dev.up.railway.app` | its own | Base Sepolia | sandbox |
+| `preview` | `preview` | `api-preview.useclear.org` | its own | Base mainnet | sandbox, always |
+| `production` | `main` | `api.useclear.org` | its own | Base mainnet | sandbox until going live is decided ([Going live](./going-live.md)) |
+
+`preview` runs the same chain and settings as `production`, so it tests what ships. Each environment
+has its own database and its own secrets: nothing is copied between them.
+
+**Being set up.** The `preview` and `production` rows are the plan, not yet what runs. Today the old
+production environment answers at `protocol-contracts-preview.up.railway.app`. It has no deploy
+trigger ([`.production-hold`](../../.production-hold)), so it runs code from September, configured for
+Base mainnet. It becomes the `preview` environment once the new `production` is running.
+
 ## What triggers a build
 
 Railway redeploys on every commit to the watched branch that touches a path in `watchPatterns`:
@@ -16,8 +35,8 @@ Railway redeploys on every commit to the watched branch that touches a path in `
 
 Front-end, contract and documentation changes do not rebuild the server.
 
-**Auto-deploy should follow `main` for production**, not a feature branch: every push to a watched
-branch is a full build.
+Each environment's auto-deploy follows its own branch ([Environments](#environments)), never a
+feature branch: every push to a watched branch is a full build.
 
 ## The build
 
