@@ -19,10 +19,11 @@ feature branch → `dev` → `preview` → `main`.
 `preview` runs the same chain and settings as `production`, so it tests what ships. Each environment
 has its own database and its own secrets: nothing is copied between them.
 
-**Being set up.** The `preview` and `production` rows are the plan, not yet what runs. Today the old
-production environment answers at `protocol-contracts-preview.up.railway.app`. It has no deploy
-trigger ([`.production-hold`](../../.production-hold)), so it runs code from September, configured for
-Base mainnet. It becomes the `preview` environment once the new `production` is running.
+**Being set up.** `production` runs, from `main`, with its own new Postgres and Redis: Railway
+address `protocol-contracts-production.up.railway.app`, and `api.useclear.org` once its DNS points
+there. `preview` doesn't exist yet. Until it does, the old production environment, now named
+`legacy-production`, still answers at `protocol-contracts-preview.up.railway.app`, running code from
+September with no deploy trigger.
 
 ## What triggers a build
 
