@@ -217,3 +217,18 @@ td.c-id{font-family:var(--f-mono);font-size:12px;color:var(--fg-70);white-space:
    wired) says so in the Source column, with a hollow dot, and shows a dash, never a $0 nobody read */
 .nh-src.none{color:var(--fg-50)}
 .nh-src.none i{background:transparent;box-shadow:inset 0 0 0 1px var(--fg-50)}
+
+/* Growth › Traffic: Clear's sites side by side (useclear.org, coop.useclear.org), each its own 30 days */
+.s2 .hd h2 .swt{vertical-align:baseline;margin-right:9px}
+.s2-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--hair);padding:0 22px}
+.s2-g > div{display:flex;flex-direction:column;gap:8px;padding:14px 0 14px;min-width:0}
+.s2-g > div + div{padding-left:16px;border-left:1px solid var(--hair)}
+.s2-g > div > b{font-weight:600;font-size:24px;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.s2-s{font-size:12px;color:var(--fg-70);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s2-w{display:flex;align-items:flex-end;gap:3px;height:48px;margin:18px 22px 0}
+.s2-w i{flex:1;display:block}
+.s2-e{height:48px;margin:18px 22px 0}
+.s2-k{display:flex;justify-content:space-between;font:400 10px/1 var(--f-mono);color:var(--fg-50);letter-spacing:.04em;text-transform:uppercase;margin:8px 22px 16px}
+/* four figures a row while they fit, else two; below 760px each site gets the full width */
+@media (max-width: 1024px) and (min-width: 761px), (max-width: 480px){.s2-g{grid-template-columns:repeat(2,minmax(0,1fr))}.s2-g > div:nth-child(3){padding-left:0;border-left:0}.s2-g > div:nth-child(n+3){border-top:1px solid var(--hair)}}
+@media (max-width: 760px){.s2 .cell.s6{grid-column:span 12}}

@@ -24,6 +24,7 @@ export const PUBLISHED = [
   'docs/developers',
   'docs/protocol',
   'docs/operators',
+  'docs/legal',
   'apps/member/public/docs',
 ];
 
@@ -64,6 +65,8 @@ export const NAV = [
     ['Deed asset types', ['docs/protocol/deed-track/assets/land-assets.md', 'docs/protocol/deed-track/assets/vehicle-assets.md', 'docs/protocol/deed-track/assets/estate-assets.md', 'docs/protocol/deed-track/assets/commercial-equipment.md']]] },
   { id: 'operators', name: 'Operators', icon: 'M2.5 3.5h13v4.5h-13zM2.5 10h13v4.5h-13zM5.5 5.7v.1M5.5 12.2v.1', groups: [
     ['Running it', ['docs/operators/README.md|Introduction', 'docs/operators/going-live.md', 'docs/operators/deploying-contracts.md|Deploying the contracts', 'docs/operators/env-changes-base-sepolia.md|Base Sepolia settings', 'docs/operators/clrusd-esa-bootstrap.md|Issuing CLRUSD', 'docs/operators/api-deploy.md|Deploying the API', 'docs/operators/command-center-live-switches.md', 'docs/operators/assurance-fee-payer.md', 'docs/operators/payout-topups.md|Automatic payout top-ups', 'docs/operators/settlement-funding.md|Card settlement funding', 'docs/operators/keepers.md|Chain keepers']]] },
+  { id: 'legal', name: 'Legal', icon: 'M4.5 2.5h6l3 3v10h-9zM10.5 2.5v3h3M6.5 9h5M6.5 12h5', groups: [
+    ['Terms and policies', ['docs/legal/README.md|Introduction', 'docs/legal/terms.md', 'docs/legal/privacy.md', 'docs/legal/card-agreement.md', 'docs/legal/points-terms.md']]] },
   // Staff docs live behind the Command Center sign-in. Nothing of them is published here: the section
   // is one locked link.
   { id: 'staff', name: 'Staff', locked: true, icon: 'M9 2.5l5.5 2v4.5c0 3.2-2.3 5.5-5.5 6.5-3.2-1-5.5-3.3-5.5-6.5V4.5z', groups: [] },

@@ -1,13 +1,11 @@
-Production deploys from main are on hold.
+The production apps are on hold. The production API is released.
 
-main carries dev's code, but production isn't set up for it yet: the production API and apps are
-configured for Base mainnet, the new contracts aren't deployed there, and the production
-environment lacks the settings dev's code reads.
+The API: Railway's `production` environment deploys from main (api.useclear.org, Base mainnet,
+money providers on sandbox, no mainnet contracts yet). This file doesn't affect it.
 
-While this file exists:
-- Vercel skips production builds from main (scripts/vercel-ignore.sh, rule 0) for the member app,
-  merchant, pay, rewards and command. Docs builds production from dev and isn't affected.
-- Railway's production API has no deploy trigger on main, so it keeps running what it ran.
+The apps aren't released: they aren't set up for production yet, and the contracts they need on
+Base mainnet aren't deployed. While this file exists, Vercel skips production builds from main
+(scripts/vercel-ignore.sh, rule 0) for the member app, merchant, pay, rewards and command. Docs
+builds production from dev and isn't affected.
 
-To release production: set up the production environment, restore Railway's deploy trigger on
-main, and delete this file in a pull request.
+To release the apps: set up their production environments and delete this file in a pull request.

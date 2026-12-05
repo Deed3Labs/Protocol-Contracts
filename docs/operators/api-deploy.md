@@ -5,6 +5,34 @@ The API (`apps/api`) runs on Railway as a Docker image. Its build and deploy set
 [`apps/api/Dockerfile`](../../apps/api/Dockerfile). Which variables decide test or real money is in
 [Going live](./going-live.md).
 
+## Environments
+
+The Railway project has one environment per long-lived branch. Changes reach them as pull requests,
+feature branch → `dev` → `preview` → `main`.
+
+| Environment | Deploys from | Domains | Database | Chain | Money providers |
+|---|---|---|---|---|---|
+| `dev` | `dev` | `protocol-contracts-dev.up.railway.app` | `Postgres`, `clear-pay-ledger`, `merchant-db`, `Redis` | Base Sepolia | sandbox |
+| `preview` | `preview` | `api-preview.useclear.org`, `protocol-contracts-preview.up.railway.app` | `Postgres-preview`, `Redis-preview` | Base mainnet | sandbox, always |
+| `production` | `main` | `api.useclear.org`, `protocol-contracts-production.up.railway.app` | `Postgres`, `Redis` (production's own instances) | Base mainnet | sandbox until going live is decided ([Going live](./going-live.md)) |
+
+`preview` runs the same code path, chain and settings as `production`, so it tests what ships. The
+differences are its address, its cross-origin rules (`ALLOW_VERCEL_PREVIEWS=true`, and `CORS_ORIGIN`
+listing the apps' `preview` branch hosts) and its own secrets. Each environment has its own database
+and its own secrets: nothing is copied between them. Neither mainnet environment has a public
+database address, and the pay and merchant ledgers share the main database
+(`PAY_DATABASE_URL` and `MERCHANT_DATABASE_URL` unset).
+
+Railway services are shared across environments, each with its own instance per environment: the
+`Postgres` in `dev` and the `Postgres` in `production` are separate databases on separate volumes.
+The project allows ten volumes.
+
+**What production can do today.** The mainnet contracts aren't deployed, so every `*_8453` address
+is unset and every feature that needs one answers that it is not configured (the list is in
+[Going live → Waiting on the mainnet contracts](./going-live.md#waiting-on-the-mainnet-contracts)).
+The waitlist (`POST /api/command/join`) and the Command Center's members and invites need only the
+database, Resend and Privy, and work.
+
 ## What triggers a build
 
 Railway redeploys on every commit to the watched branch that touches a path in `watchPatterns`:
@@ -16,8 +44,8 @@ Railway redeploys on every commit to the watched branch that touches a path in `
 
 Front-end, contract and documentation changes do not rebuild the server.
 
-**Auto-deploy should follow `main` for production**, not a feature branch: every push to a watched
-branch is a full build.
+Each environment's auto-deploy follows its own branch ([Environments](#environments)), never a
+feature branch: every push to a watched branch is a full build.
 
 ## The build
 

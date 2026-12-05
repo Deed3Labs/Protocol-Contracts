@@ -119,6 +119,8 @@ export function keep<T extends Record<string, unknown>>(id: string, init: T, key
   KEPT.set(id, init);
   return init;
 }
+/** One kept value, read before the page builds (Growth's Traffic reads which site it draws to build from it). */
+export const keptValue = (id: string, key: string): unknown => KEPT.get(id)?.[key];
 /** Signing out forgets every page's state, so the next person starts on the defaults. */
 export const forgetKept = () => KEPT.clear();
 interface Entry {
@@ -164,6 +166,16 @@ export function pageModFor(route: string): PageMod | undefined {
 export function pageSlot(route: string) {
   const e = entryFor(route);
   return e ? <div key={route} id={e.slot} /> : null;
+}
+/**
+ * Builds a route's page again from the data it has, keeping its kept state: for a choice that changes what
+ * the page is built from (Growth's Traffic drawing one site), not just what it draws.
+ */
+export function rebuildPage(route: string) {
+  const e = entryFor(route);
+  if (!e?.mod) return;
+  e.stamp = undefined;
+  mountPages(route);
 }
 /** After the shell draws: the route's module mounts, every other one lets go. */
 export function mountPages(route: string) {

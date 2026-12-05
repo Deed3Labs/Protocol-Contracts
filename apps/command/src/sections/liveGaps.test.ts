@@ -57,7 +57,7 @@ describe('Growth, Members, Field and Merchants, live', () => {
   });
   test('opened and first spends by week, browsers and the waitlist lists come from what’s recorded', () => {
     expect(growthLive).toContain("fig['growth.weekly.opened'] ?? zeros");
-    expect(growthLive).toContain("BROWSERS: fig['growth.browsers'] ?? []");
+    expect(growthLive).toContain("BROWSERS: vf['growth.browsers'] ?? []");
     expect(growth).toContain('const W = vars.WAITLIST;');
     expect(growth).toContain("import { vars } from './data';");
   });
