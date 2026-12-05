@@ -44,7 +44,7 @@ It serves on http://localhost:5230.
 | Variable | What |
 |---|---|
 | `VITE_PRIVY_APP_ID` | The Clear app's Privy app, the same one `apps/member` uses |
-| `VITE_API_BASE_URL` | The API: `http://localhost:3001`, or `https://protocol-contracts-dev.up.railway.app` |
+| `VITE_API_BASE_URL` | The API: `http://localhost:3001`, `https://protocol-contracts-dev.up.railway.app` (dev), `https://api-preview.useclear.org` (the `preview` branch) or `https://api.useclear.org` (production) |
 | `VITE_MAP_STYLE_URL` | The merchants map's style. OpenFreeMap's positron unless set |
 | `VITE_MAPBOX_TOKEN` | A Mapbox style's public `pk.` token (a secret `sk.` one is never used) |
 
@@ -70,7 +70,7 @@ Each live source has its own, all listed with their reasons in `DECISIONS.md`:
 | Bridge, Lithic, Stripe (6a) | `BRIDGE_ENV=sandbox` + `BRIDGE_SANDBOX_API_KEY`; `LITHIC_API_KEY`; `STRIPE_SECRET_KEY` or `COMMAND_STRIPE_KEY` (test keys only) |
 | The shop (7a) | `COMMAND_SHOP_STRIPE_KEY` (restricted, read-only), `COMMAND_CATALOG_TOKEN`, `COMMAND_SHOP_CATALOG_URL` |
 | Waitlist invites (7b) | `COMMAND_INVITE_URL` (else `APP_PUBLIC_URL`); `COMMAND_INVITES=off` |
-| Site visits (Umami, Phase 9) | `UMAMI_API_URL`, `UMAMI_WEBSITE_ID`, `UMAMI_USERNAME`, `UMAMI_PASSWORD`, `COMMAND_SITE_MINUTES` |
+| Site visits (Umami, Phase 9) | `UMAMI_API_URL`, `UMAMI_WEBSITE_ID` (useclear.org), `UMAMI_COOP_WEBSITE_ID` (coop.useclear.org), `UMAMI_USERNAME`, `UMAMI_PASSWORD`, `COMMAND_SITE_MINUTES` |
 
 ## Turning a section live
 

@@ -9,7 +9,7 @@ import { seedCommand } from './seed.js';
 import { campaignType, type SiteEvent, siteFeed, sourceOf, visitStats } from './siteFeed.js';
 
 /*
- * useclear.org's visits from Umami's API (a stand-in here), in the shapes Growth and Home draw, with
+ * Clear's sites' visits from Umami's API (a stand-in here), in the shapes Growth and Home draw, with
  * the forms, the join rate and the activations from Command's own records; and every section's
  * member counts from the member app once Members is live.
  */
@@ -208,6 +208,59 @@ describe('the site feed', () => {
     expect(f['growth.bounced']).toBeNull();
     expect(f['growth.source_bounced']).toEqual({ Posters: null, Direct: null, Social: null, Search: null });
     // and back to measured, for the sections read below
+    expect(await runFeed(db, siteFeed(ENV, umami, () => NOW))).toBe('ok');
+  });
+});
+
+describe('both sites', () => {
+  test('the figures are the two together, and each site’s own side by side', async () => {
+    asked.length = 0;
+    expect(await runFeed(db, siteFeed({ ...ENV, UMAMI_COOP_WEBSITE_ID: 'coop-1' }, umami, () => NOW))).toBe('ok');
+    // each read asked once per website, though the sites together and each on its own want it
+    const paths = asked.map((u) => u.pathname + u.search);
+    expect(new Set(paths).size).toBe(paths.length);
+    expect(new Set(asked.map((u) => u.pathname.split('/')[3]))).toEqual(new Set(['site-1', 'coop-1']));
+    const f = (await feedRows(db)).get('site')!.figures;
+    // the stand-in answers the same for both: every count doubles, every share stays
+    expect(f.range.week).toMatchObject({ visits: 1400, prevVisits: 1120, delta: '+25.0% on the 7 days before', page: ['/join', 240] });
+    expect(f.range.week.src).toEqual([60, 100, 40, 100]);
+    expect(f['growth.sources_30d']).toEqual([['Posters', 60, 12, 0], ['Direct', 100, 4, 0], ['Social', 40, 0, 0], ['Search', 100, 0, 0]]);
+    expect(f['growth.referrers']).toEqual([['google.com', 100], ['instagram.com', 40], ['someblog.net', 10]]);
+    // the two sites' events side by side: the same bounces and times
+    expect(f['growth.landing']).toEqual([['/join', 240, 16, 0, 40], ['/', 120, 0, 100, null]]);
+    expect(f['growth.bounced']).toBe(50);
+    expect(f['growth.heat'][0].v[9]).toBeCloseTo(4 / 28, 6);
+    expect(f['growth.returning']).toEqual([['New', 300], ['Returning', 110]]);
+    expect(f['growth.campaigns'][0]).toEqual({ name: 'fall-market', source: 'instagram', medium: 'paid', type: 'Ads', visits: 80, joins: 6, first: '2026-10-10', last: '2026-10-24' });
+    expect(f['growth.untagged']).toEqual([220, 10]);
+    // each site's own, in SITES' order: what Traffic draws for one site, not the campaigns or the ranges
+    expect(f['growth.sites'].map((s: any) => s.key)).toEqual(['useclear.org', 'coop.useclear.org']);
+    for (const s of f['growth.sites']) {
+      expect(s.figures['growth.sources_30d']).toEqual([['Posters', 30, 6, 0], ['Direct', 50, 2, 0], ['Social', 20, 0, 0], ['Search', 50, 0, 0]]);
+      expect(s.figures['growth.landing']).toEqual([['/join', 120, 8, 0, 40], ['/', 60, 0, 100, null]]);
+      expect(s.figures['growth.weekly.visits_by_source'].Posters).toEqual(Array(12).fill(30));
+      expect(s.figures).not.toHaveProperty('growth.campaigns');
+      expect(s.figures).not.toHaveProperty('range');
+    }
+    // a site whose events are past the most read isn't measured, and so neither are the two together
+    manyEvents = true;
+    try {
+      expect(await runFeed(db, siteFeed({ ...ENV, UMAMI_COOP_WEBSITE_ID: 'coop-1' }, umami, () => NOW))).toBe('ok');
+    } finally {
+      manyEvents = false;
+    }
+    expect((await feedRows(db)).get('site')!.figures['growth.bounced']).toBeNull();
+    // and back to one site, for the sections read below
+    expect(await runFeed(db, siteFeed(ENV, umami, () => NOW))).toBe('ok');
+    expect((await feedRows(db)).get('site')!.figures['growth.sites'].map((s: any) => s.key)).toEqual(['useclear.org']);
+  });
+
+  test('only the co-op’s id set: the co-op alone', async () => {
+    const { UMAMI_WEBSITE_ID: _, ...rest } = ENV;
+    const feed = siteFeed({ ...rest, UMAMI_COOP_WEBSITE_ID: 'coop-1' }, umami, () => NOW);
+    expect(feed.off()).toBeNull();
+    expect(await runFeed(db, feed)).toBe('ok');
+    expect((await feedRows(db)).get('site')!.figures['growth.sites'].map((s: any) => s.key)).toEqual(['coop.useclear.org']);
     expect(await runFeed(db, siteFeed(ENV, umami, () => NOW))).toBe('ok');
   });
 });
