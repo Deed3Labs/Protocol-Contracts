@@ -489,6 +489,7 @@ const members: Record<string, Action> = {
   nudge: { body: member, summary: () => 'Nudge a member to finish joining', outbox: true },
   off: { body: member.extend({ reason: text(200).default('') }), summary: () => 'Turn off a member’s access', outbox: true },
   // live (Phase 7b): once a second person approves, the next people waiting get their codes and the
+  // (default order: the line, oldest first moved up by referrals, migration 0088)
   // emails are queued for the invite job; on the seed it's recorded, as before. Who goes first: the old
   // page's oldest, posters or city (Redlands first), or the redesign's cities, shops (their posters) or
   // people picked by hand, which take no one else; `why` is what was said for skipping people who waited longer.
@@ -496,7 +497,7 @@ const members: Record<string, Action> = {
     body: z
       .object({
         size: z.number().int().positive().max(500),
-        order: text(40).default('oldest'),
+        order: text(40).default('line'),
         cities: z.array(text(80).min(1)).max(50).optional(),
         posters: z.array(text(120).min(1)).max(200).optional(),
         ids: z.array(z.number().int().positive()).max(500).optional(),
@@ -507,7 +508,7 @@ const members: Record<string, Action> = {
     second: () => true,
     apply: async ({ tx, person, at }, b) => {
       if (providerFor('members') !== 'live') return;
-      const order = BATCH_ORDERS.find((o) => o === b.order) ?? 'oldest';
+      const order = BATCH_ORDERS.find((o) => o === b.order) ?? 'line';
       try {
         return await sendBatch(tx, b.size, order, who(person), at, { cities: b.cities, posters: b.posters, ids: b.ids });
       } catch (e: any) {

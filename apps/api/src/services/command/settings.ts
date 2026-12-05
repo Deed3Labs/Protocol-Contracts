@@ -31,6 +31,8 @@ export interface SettingDef {
   opts?: string[];
   /** A text setting's format. */
   fmt?: TextFormat;
+  /** A number's lowest value, when it isn't 1 (a count that can be none). */
+  min?: number;
   /** Why it's locked, and the page where it's decided. */
   why?: string;
   where?: string;
@@ -48,7 +50,11 @@ export const SETTINGS: SettingDef[] = [
   { id: 'safe', sec: 'chain', t: 'Ops Safe signatures', d: 'Upgrades, caps and shop terms', kind: 'lock', v: '2 of 3', why: 'Changed by a board vote, then in the Ops Safe', where: 'governance/proposals', used: ['build'] },
   { id: 'wait', sec: 'chain', t: 'Wait before a change goes live', d: 'After the last signature', kind: 'hours', used: ['build'] },
   { id: 'cap', sec: 'chain', t: 'Starting cap for a new shop', d: 'What a partner can extend before a raise', kind: 'money', used: ['merchants', 'build'] },
-  { id: 'batch', sec: 'members', t: 'Invite batch size', d: 'Oldest on the waitlist first', kind: 'num', unit: 'people', used: ['members'] },
+  { id: 'batch', sec: 'members', t: 'Invite batch size', d: 'In line order: oldest first, moved up by referrals', kind: 'num', unit: 'people', used: ['members'] },
+  // the waitlist for useclear.org (migration 0088): each starts where nothing changes
+  { id: 'line_boost', sec: 'members', t: 'Places a referral moves someone up', d: 'For each person who joined with their share link and is still waiting or became a member', kind: 'num', min: 0, unit: 'place', used: ['members'] },
+  { id: 'invites_count', sec: 'members', t: 'Invites each member can send', d: 'Single-use codes that skip the waitlist', kind: 'num', min: 0, unit: 'invite', used: ['members'] },
+  { id: 'invites_unlock', sec: 'members', t: 'A member’s invites unlock', d: 'At sign-up, or once they activate (direct deposit or first clearing)', kind: 'choice', opts: ['Signup', 'Activation'], used: ['members'] },
   { id: 'exports', sec: 'members', t: 'Data exports need a second person', d: 'Any list with names, emails or phone numbers', kind: 'lock', v: 'Always', why: 'Set by the privacy policy', where: 'records/docs', used: ['members', 'records'] },
   { id: 'margin', sec: 'shop', t: 'Target margin', d: 'Products under it are flagged', kind: 'pct', used: ['shop'] },
   { id: 'buffer', sec: 'shop', t: 'Reorder buffer', d: 'On top of the supplier’s lead time', kind: 'num', unit: 'week', used: ['shop'] },
@@ -83,7 +89,7 @@ const DEF = new Map(SETTINGS.map((s) => [s.id, s]));
  * (store.ts, logReveal). The others are stored and can be changed, but nothing enforces them yet, so
  * the page says so rather than claiming a page uses them.
  */
-export const ENFORCED = new Set(['shopbuy', 'refund', 'ship', 'buffer', 'hold', 'reason']);
+export const ENFORCED = new Set(['shopbuy', 'refund', 'ship', 'buffer', 'hold', 'reason', 'line_boost', 'invites_count', 'invites_unlock']);
 
 /** What a setting of each kind may be set to. */
 const VALUE: Record<Exclude<SettingKind, 'lock' | 'choice' | 'text'>, z.ZodType<number | boolean>> = {
@@ -128,7 +134,7 @@ export function checkValue(id: string, value: unknown): number | boolean | strin
     if (typeof value !== 'string' || !s.opts!.includes(value)) throw new ActionError(400, 'BAD_VALUE', `Pick one of ${s.opts!.join(', ')}`);
     return value;
   }
-  const r = VALUE[s.kind].safeParse(value);
+  const r = (s.kind === 'num' && s.min != null ? z.number().int().min(s.min).max(10_000) : VALUE[s.kind]).safeParse(value);
   if (!r.success) throw new ActionError(400, 'BAD_VALUE', `That isn’t a valid value for “${s.t}”`);
   return r.data;
 }
@@ -301,6 +307,8 @@ export const FIRST: Record<string, number | boolean | string> = {
   passkey: true, session: 12, again: true, rotate: 90, newdev: true, reason: true, digest: '07:00',
   // the profile (migration 0068): unset
   org_name: '', org_site: '', org_help: '', org_tz: '', org_fy: '', org_cur: '',
+  // the waitlist (migration 0088)
+  line_boost: 0, invites_count: 0, invites_unlock: 'Activation',
 };
 
 /** A change a second person approved: from what, to what, who proposed it and who approved it. */
