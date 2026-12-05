@@ -33,7 +33,9 @@ environment**: an unset value counts as production for some checks and not for o
 
 | Where | Decides by | Values |
 |---|---|---|
-| API | `ACTIVE_CHAIN_ID`, else `SEND_DEFAULT_CHAIN_ID` | `8453` (Base) when neither is set; `84532` for Base Sepolia |
+| API data and Send | `ACTIVE_CHAIN_ID`, else `SEND_DEFAULT_CHAIN_ID` | `8453` (Base) when neither is set; `84532` for Base Sepolia |
+| API credit, savings, card settlement, payouts | `SAVINGS_DEFAULT_CHAIN_ID`, else `SEND_DEFAULT_CHAIN_ID` | `84532` when neither is set, so a mainnet environment sets `SAVINGS_DEFAULT_CHAIN_ID=8453` explicitly |
+| API membership registry | `MEMBERSHIP_CHAIN_ID` | `84532` when unset: leave `MEMBERSHIP_REGISTRY_ADDRESS` unset on a mainnet environment until the registry is deployed there |
 | API balances | `DATA_CHAIN_IDS` | The active chain alone unless widened ([Deploying the server](./api-deploy.md#environment-flags)) |
 | Member app | Its hostname, not a variable ([`clearNetwork.ts`](../../apps/member/src/lib/clearNetwork.ts)) | The live hostname is Base and shows mainnet balances only; every other host is Base Sepolia and shows testnet only |
 | Merchant app | `VITE_MEMBER_APP_URL` | Where a scanned charge code opens. It must be the member app on the same chain as the counter's API |
@@ -43,6 +45,40 @@ environment**: an unset value counts as production for some checks and not for o
 Contract addresses are per chain: `CLRUSD_<chainId>`, `ESA_VAULT_<chainId>`, the `*_84532`
 addresses the credit services read, `SEND_CLAIM_ESCROW_ADDRESS_<chainId>` and the savings relayer's
 `SAVINGS_*_<chainId>`. Where they come from is [Deploying the contracts](./deploying-contracts.md).
+
+### Environments
+
+| Environment | Branch | Domain | Database | Chain | Providers |
+|---|---|---|---|---|---|
+| `dev` | `dev` | `protocol-contracts-dev.up.railway.app` | its own | Base Sepolia | sandbox |
+| `preview` | `preview` | `api-preview.useclear.org` | its own | Base mainnet | sandbox, always |
+| `production` | `main` | `api.useclear.org` | its own | Base mainnet | sandbox, with no provider keys set, until going live is decided |
+
+Details, and what each environment's database is, are in
+[Deploying the server → Environments](./api-deploy.md#environments).
+
+### Waiting on the mainnet contracts
+
+`preview` and `production` run on Base mainnet with no `*_8453` contract address set. Until the
+contracts are deployed ([Deploying the contracts](./deploying-contracts.md)), these answer that they
+are not configured, and their background jobs log that they are disabled:
+
+- Savings: deposits, savings intents and gasless savings.
+- Send: transfers, and the claim escrow.
+- Credit: credit lines read as empty; the period, cycle, enforcement, pledge, queue-fill and
+  onboarding keepers are off.
+- Card settlement on chain; card authorisations are declined.
+- Charges and Pay: merchant codes and quotes, Pay now and Pay over time, refunds, term limits and
+  the $10 offers.
+- Merchant payouts: redemption, the payout keeper, top-up and the funding desk; the assurance fee
+  payer.
+- Housing and Clear Credits minting.
+
+The credit contracts have no Base mainnet entry in
+[`apps/api/src/config/contracts.ts`](../../apps/api/src/config/contracts.ts) yet, so credit needs a
+code change as well as a deployment. The Command Center's indexer and on-chain pages read Base
+Sepolia whatever the environment. The waitlist and the Command Center's join, members and invites
+don't depend on a chain.
 
 ### Builds and deploys
 

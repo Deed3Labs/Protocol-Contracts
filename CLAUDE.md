@@ -14,7 +14,7 @@ Changes move feature branch → `dev` → `preview` → `main`, each step a pull
 - Open feature PRs against `dev`, never `preview` or `main`. Promote with a `dev` → `preview` PR, then `preview` → `main`.
 - Merge the promotion PRs with a merge commit, not a squash, so the three branches keep one history.
 - `preview` and `main` take pull requests only, and the `ci` check must pass, admins included. `dev` requires the `ci` check.
-- The `production` API deploys from `main`. The `preview` API environment is being set up ([Deploying the server → Environments](docs/operators/api-deploy.md#environments)); until it is, nothing deploys from `preview` to Railway, and the old production API (`legacy-production`, at `protocol-contracts-preview.up.railway.app`) keeps running, frozen.
+- The API deploys to Railway from each of the three branches ([Deploying the server → Environments](docs/operators/api-deploy.md#environments)). `preview` and `production` run on Base mainnet with providers on sandbox and no mainnet contracts yet.
 
 ## Pushing and Vercel previews
 
