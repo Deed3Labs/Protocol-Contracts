@@ -1,7 +1,8 @@
 import { describe, expect, test, beforeEach } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { learnLogSpan, logSpan, scanLogs, logStartBlock, resetLogScan } from './logScan.js';
+import { learnLogSpan, logSpan, scanLogs, logStartBlock, resetLogScan, setLogHistory } from './logScan.js';
+import { ethers } from 'ethers';
 import { resetReadCache } from './readCache.js';
 
 const code = (p: string) =>
@@ -157,5 +158,84 @@ describe('a provider that allows fewer blocks than 10,000', () => {
       getAddress: async () => '0xpool',
     } as never;
     await expect(scanLogs('k', broken, 'Ev' as never, 84532)).rejects.toThrow('connection reset');
+  });
+});
+
+describe('a long gap is read from the explorer, the rest from the RPC', () => {
+  beforeEach(() => { resetLogScan(); resetReadCache(); });
+  const iface = new ethers.Interface(['event Opened(address indexed member, uint256 homeId)', 'event Other(uint256 x)']);
+  const address = '0x26D8540881249bcD253810aBC2242b5a572729B5';
+  const member = '0x00000000000000000000000000000000000000aa';
+  const opened = (block: number, m = member) => {
+    const e = iface.encodeEventLog('Opened', [m, 7n]);
+    return { address, blockNumber: block, blockHash: '0x' + '11'.repeat(32), transactionHash: '0x' + block.toString(16).padStart(64, '0'), logIndex: 0, topics: e.topics, data: e.data } as never;
+  };
+  function contract(head: number, calls: Call[]) {
+    const c = new ethers.Contract(address, iface, { getBlockNumber: async () => head } as never);
+    (c as unknown as { queryFilter: unknown }).queryFilter = async (_f: unknown, from: number, to: number) => {
+      calls.push({ from, to });
+      return [];
+    };
+    return c;
+  }
+
+  test('history over the gap comes in one explorer read, decoded and filtered; the RPC pages only the tail', async () => {
+    const start = 63_636_000;
+    const head = start + 4_650_000;
+    const asked: Array<[number, number]> = [];
+    setLogHistory(async (_chain, _addr, from, to) => {
+      asked.push([from, to]);
+      const other = iface.encodeEventLog('Other', [1n]);
+      return [opened(start + 10), opened(start + 20, '0x00000000000000000000000000000000000000bb'), { ...(opened(start + 30) as object), topics: other.topics, data: other.data } as never];
+    });
+    const calls: Call[] = [];
+    const c = contract(head, calls);
+    const logs = await scanLogs('h', c, c.filters.Opened(member), 84532, start);
+    expect(asked).toEqual([[start, head - 3_000]]);
+    expect(logs.length).toBe(1);
+    expect((logs[0] as ethers.EventLog).args.member.toLowerCase()).toBe(member);
+    expect((logs[0] as ethers.EventLog).args.homeId).toBe(7n);
+    expect(calls[0]!.from).toBe(head - 3_000 + 1);
+    expect(calls[calls.length - 1]!.to).toBe(head);
+  });
+
+  test('an explorer that fails leaves the RPC to page it, as before', async () => {
+    setLogHistory(async () => { throw new Error('explorer down'); });
+    const calls: Call[] = [];
+    const head = 45_799_000 + 30_000;
+    const c = contract(head, calls);
+    await scanLogs('h', c, c.filters.Opened(), 84532);
+    expect(calls[0]!.from).toBe(45_799_000);
+    expect(calls[calls.length - 1]!.to).toBe(head);
+  });
+});
+
+describe('a scan keeps its progress and is shared', () => {
+  beforeEach(() => { resetLogScan(); resetReadCache(); });
+
+  test('pages read before a failure are not read again', async () => {
+    const head = 45_799_000 + 30_000;
+    let n = 0;
+    const flaky = {
+      runner: { getBlockNumber: async () => head },
+      queryFilter: async (_f: unknown, from: number, to: number) => {
+        if (++n === 3) throw new Error('rpc down');
+        return from === 45_799_000 ? ['a'] : [];
+      },
+    } as never;
+    await expect(scanLogs('k', flaky, 'Ev' as never, 84532)).rejects.toThrow('rpc down');
+    const calls: Call[] = [];
+    resetReadCache();
+    const logs = await scanLogs('k', fakeContract(head, calls), 'Ev' as never, 84532);
+    expect(calls[0]!.from).toBe(45_799_000 + 2 * 9_500);
+    expect(logs).toEqual(['a'] as never);
+  });
+
+  test('two callers at once share one scan', async () => {
+    const calls: Call[] = [];
+    const c = fakeContract(45_799_000 + 20_000, calls);
+    const [a, b] = await Promise.all([scanLogs('k', c, 'Ev' as never, 84532), scanLogs('k', c, 'Ev' as never, 84532)]);
+    expect(a).toBe(b);
+    expect(calls.length).toBe(3);
   });
 });
