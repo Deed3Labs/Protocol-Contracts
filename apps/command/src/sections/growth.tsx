@@ -1032,7 +1032,7 @@ export function gCohorts() {
     <>
       {compBar([
         ['Connected a bank', ms.funded.Bank, 'var(--fg)'],
-        ['Added $5', ms.funded.$5, 'var(--land)'],
+        ['Spent $5', ms.funded.$5, 'var(--land)'],
         ['Direct deposit', ms.funded.Deposit, 'var(--line)'],
       ])}
       <div className="how two">

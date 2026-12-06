@@ -52,9 +52,14 @@ export const SETTINGS: SettingDef[] = [
   { id: 'cap', sec: 'chain', t: 'Starting cap for a new shop', d: 'What a partner can extend before a raise', kind: 'money', used: ['merchants', 'build'] },
   { id: 'batch', sec: 'members', t: 'Invite batch size', d: 'In line order: oldest first, moved up by referrals', kind: 'num', unit: 'people', used: ['members'] },
   // the waitlist for useclear.org (migration 0088): each starts where nothing changes
-  { id: 'line_boost', sec: 'members', t: 'Places a referral moves someone up', d: 'For each person who joined with their share link and is still waiting or became a member', kind: 'num', min: 0, unit: 'place', used: ['members'] },
-  { id: 'invites_count', sec: 'members', t: 'Invites each member can send', d: 'Single-use codes that skip the waitlist', kind: 'num', min: 0, unit: 'invite', used: ['members'] },
-  { id: 'invites_unlock', sec: 'members', t: 'A member’s invites unlock', d: 'At sign-up, or once they activate (direct deposit or first clearing)', kind: 'choice', opts: ['Signup', 'Activation'], used: ['members'] },
+  { id: 'line_boost', sec: 'members', t: 'Places a referral moves someone up', d: 'For each person who joined with their share link and confirmed their email or became a member', kind: 'num', min: 0, unit: 'place', used: ['members'] },
+  { id: 'line_boost_cap', sec: 'members', t: 'Most referrals that count for one person', d: 'Referrals past this don’t move them further', kind: 'num', min: 0, unit: 'referral', used: ['members'] },
+  { id: 'invites_count', sec: 'members', t: 'Invites each member can send', d: 'Single-use codes that skip the waitlist, when their invites unlock', kind: 'num', min: 0, unit: 'invite', used: ['members'] },
+  // migration 0089 (Kai, 2026-12-05): more invites as a member's invitees become members, and the gate
+  { id: 'invites_bonus', sec: 'members', t: 'More invites a member earns', d: 'Each time enough of the people they invited activate', kind: 'num', min: 0, unit: 'invite', used: ['members'] },
+  { id: 'invites_bonus_every', sec: 'members', t: 'Invitees who must activate to earn more', d: 'Counted across all of a member’s invites', kind: 'num', unit: 'member', used: ['members'] },
+  { id: 'signup_gate', sec: 'members', t: 'Who can sign up', d: 'Invite only: a sent batch, a member’s invite, or someone let in by name. Applies only where the API runs with ONBOARDING_GATE=on', kind: 'choice', opts: ['Invite only', 'Open'], used: ['members'] },
+  { id: 'invites_unlock', sec: 'members', t: 'A member’s invites unlock', d: 'At sign-up (once onboarding is done), or once they activate (a bank connected, a deposit, or a $5 transaction)', kind: 'choice', opts: ['Signup', 'Activation'], used: ['members'] },
   { id: 'exports', sec: 'members', t: 'Data exports need a second person', d: 'Any list with names, emails or phone numbers', kind: 'lock', v: 'Always', why: 'Set by the privacy policy', where: 'records/docs', used: ['members', 'records'] },
   { id: 'margin', sec: 'shop', t: 'Target margin', d: 'Products under it are flagged', kind: 'pct', used: ['shop'] },
   { id: 'buffer', sec: 'shop', t: 'Reorder buffer', d: 'On top of the supplier’s lead time', kind: 'num', unit: 'week', used: ['shop'] },
@@ -89,7 +94,7 @@ const DEF = new Map(SETTINGS.map((s) => [s.id, s]));
  * (store.ts, logReveal). The others are stored and can be changed, but nothing enforces them yet, so
  * the page says so rather than claiming a page uses them.
  */
-export const ENFORCED = new Set(['shopbuy', 'refund', 'ship', 'buffer', 'hold', 'reason', 'line_boost', 'invites_count', 'invites_unlock']);
+export const ENFORCED = new Set(['shopbuy', 'refund', 'ship', 'buffer', 'hold', 'reason', 'line_boost', 'line_boost_cap', 'invites_count', 'invites_unlock', 'invites_bonus', 'invites_bonus_every', 'signup_gate']);
 
 /** What a setting of each kind may be set to. */
 const VALUE: Record<Exclude<SettingKind, 'lock' | 'choice' | 'text'>, z.ZodType<number | boolean>> = {
@@ -307,8 +312,10 @@ export const FIRST: Record<string, number | boolean | string> = {
   passkey: true, session: 12, again: true, rotate: 90, newdev: true, reason: true, digest: '07:00',
   // the profile (migration 0068): unset
   org_name: '', org_site: '', org_help: '', org_tz: '', org_fy: '', org_cur: '',
-  // the waitlist (migration 0088)
-  line_boost: 0, invites_count: 0, invites_unlock: 'Activation',
+  // the waitlist (migration 0088, its 0s made 5 and its unlock made Signup by 0089 before anyone set them)
+  line_boost: 5, invites_count: 5, invites_unlock: 'Signup',
+  // the referral cap, the invite bonus and the gate (migration 0089)
+  line_boost_cap: 10, invites_bonus: 5, invites_bonus_every: 3, signup_gate: 'Invite only',
 };
 
 /** A change a second person approved: from what, to what, who proposed it and who approved it. */

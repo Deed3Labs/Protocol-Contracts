@@ -5,12 +5,14 @@ import { createMemberInvite, memberInvites } from '../services/command/waitlist.
 
 /*
  * A member's invites ("skip the line", PROMPT-api-waitlist.md item 4): the member app lists a member's
- * single-use codes and makes new ones, up to the allowance Command sets (invites_count, unlocked at
- * invites_unlock). Each is shared as useclear.org/i/<code>, which opens the site's invite page with the
- * code filled in.
+ * single-use codes and makes new ones, up to the allowance Command sets: invites_count when they unlock
+ * (invites_unlock: at sign-up, once onboarding is submitted, by default), plus invites_bonus more for
+ * every invites_bonus_every of their invitees who activate (5, 5 and 3, migration 0089). Each is shared as useclear.org/i/<code>,
+ * which opens the site's invite page with the code filled in.
  *
  * TODO(member app): the Invites screen isn't wired yet. GET /api/members/me/invites for the list and
- * what's left; POST it to make one. 403 INVITES_LOCKED until they unlock, 409 NO_INVITES_LEFT after.
+ * what's left (allowance, left, converted, untilMore); POST it to make one. 403 INVITES_LOCKED until they
+ * unlock, 409 NO_INVITES_LEFT after.
  */
 export function memberInvitesRouter(deps: { db: () => Promise<Db | null>; memberId: (req: Request) => Promise<number | null>; now?: () => Date }) {
   const router = forwardAsyncErrors(express.Router());

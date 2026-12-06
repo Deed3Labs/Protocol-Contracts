@@ -4,6 +4,7 @@ import { bridgeCustomerStore } from '../services/bridgeCustomerStore.js';
 import { shopBridgeCustomers } from '../services/merchant/shopBridgeCustomers.js';
 import { emitRampStatus } from '../services/rampNotifications.js';
 import { recordDeposit } from '../services/deposits/depositReceiptService.js';
+import { noteActivation } from '../services/command/activation.js';
 import { sweepStore } from '../services/sweeps/sweepStore.js';
 import { markUsdcArrived } from '../services/sweeps/sweepService.js';
 import { payLedgerStore } from '../services/payLedgerStore.js';
@@ -114,6 +115,8 @@ router.post('/', async (req: RawBodyRequest, res: Response) => {
               metadata: { category, type },
             });
             if (outcome.recorded) {
+              // a deposit to their account number: the first of $5 or more activates them (in the background)
+              noteActivation({ wallet }, 'deposit', { amountCents: Math.round(amount * 100) });
               console.log(
                 `[bridge/webhook] deposit applied ${amount} → settled ${outcome.plan?.settledCents ?? 0}c,` +
                   ` savings ${outcome.toSavingsCents}c, cash ${outcome.toCashCents}c`,

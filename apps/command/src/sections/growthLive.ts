@@ -52,7 +52,7 @@ function cohortsLive(c, start) {
     }),
     COH_TT: c?.tt ?? [0, 0, 0, 0, 0, 0],
     // how they funded: label, activated, still active %, colour (the reference's three)
-    COH_HOW: (c?.how ?? []).map(([n, a, k], i) => [n === 'Deposit' ? 'Direct deposit' : n === 'Bank' ? 'Connected a bank' : 'Added $5', a, a ? Math.round((k / a) * 100) : 0, ['var(--fg)', 'var(--land)', 'var(--live)'][i]]),
+    COH_HOW: (c?.how ?? []).map(([n, a, k], i) => [n === 'Deposit' ? 'Direct deposit' : n === 'Bank' ? 'Connected a bank' : 'Spent $5', a, a ? Math.round((k / a) * 100) : 0, ['var(--fg)', 'var(--land)', 'var(--live)'][i]]),
     COH_MEDIAN: c?.medianDays ?? null,
   };
 }

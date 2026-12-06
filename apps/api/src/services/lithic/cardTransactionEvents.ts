@@ -1,5 +1,6 @@
 import { reconcile, type ReconcileOutcome } from './authStore.js';
 import { syncCardSettlement } from '../chain/cardSettlementService.js';
+import { noteActivation } from '../command/activation.js';
 
 /*
  * What a card transaction currently holds, and putting our ledger back in step with it.
@@ -99,6 +100,14 @@ export async function handleCardTransaction(
     void syncCardSettlement(transactionToken).catch((error) =>
       console.error(`[card-settlement] ${transactionToken} could not start:`, error),
     );
+  }
+
+  /*
+   * A purchase of $5 or more that settled activates the member (Kai, 2026-12-05): the first one is
+   * recorded, in the background. Only a charge we decided counts, not one we never saw.
+   */
+  if (status === 'SETTLED' && outcome.wallet && outcome.outcome !== 'unknown' && outcome.outcome !== 'no-ledger') {
+    noteActivation({ wallet: outcome.wallet }, 'five', { amountCents: targetCents });
   }
 
   return { ...outcome, transactionToken, targetCents };

@@ -803,7 +803,7 @@ export function numbers(cobaltFree, alerts) {
   const mc = memberCounts();
   const how = [
     ['Connected a bank', mc.funded.bank],
-    ['Added $5', mc.funded.five],
+    ['Spent $5', mc.funded.five],
     ['Set up direct deposit', mc.funded.deposit],
   ];
   const act = cell({
