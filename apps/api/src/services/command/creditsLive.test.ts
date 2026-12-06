@@ -32,4 +32,17 @@ describe('creditsLive', () => {
     });
     expect(k).toEqual({ line: null, ledger: null, housing: null });
   });
+
+  test('a part that takes too long shows as unread and doesn’t hold up the page', async () => {
+    const started = Date.now();
+    const k = await creditsLive({
+      reader: reader(1n, 2n),
+      ledger: async () => totals,
+      housing: () => new Promise(() => {}),
+      budgetMs: 50,
+    });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(k.housing).toBeNull();
+    expect(k.ledger).not.toBeNull();
+  });
 });
