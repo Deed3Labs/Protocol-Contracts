@@ -10,9 +10,9 @@ import { createMemberInvite, memberInvites } from '../services/command/waitlist.
  * every invites_bonus_every of their invitees who activate (5, 5 and 3, migration 0089). Each is shared as useclear.org/i/<code>,
  * which opens the site's invite page with the code filled in.
  *
- * TODO(member app): the Invites screen isn't wired yet. GET /api/members/me/invites for the list and
- * what's left (allowance, left, converted, untilMore); POST it to make one. 403 INVITES_LOCKED until they
- * unlock, 409 NO_INVITES_LEFT after.
+ * The member app's Invites page (/invites) reads GET /api/members/me/invites: the list (each with when it
+ * was used and when that person activated) and what's left (allowance, left, converted, untilMore); POST
+ * makes one. 403 INVITES_LOCKED until they unlock, 409 NO_INVITES_LEFT after.
  */
 export function memberInvitesRouter(deps: { db: () => Promise<Db | null>; memberId: (req: Request) => Promise<number | null>; now?: () => Date }) {
   const router = forwardAsyncErrors(express.Router());
