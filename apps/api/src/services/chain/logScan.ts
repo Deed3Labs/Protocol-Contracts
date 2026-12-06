@@ -1,6 +1,7 @@
 import { ethers } from 'ethers';
 import { coalesce } from './readCache.js';
 import { isRateLimited } from './provider.js';
+import { HISTORY_GAP, explorerHistory, historyApi, type RawLog } from '../command/indexer.js';
 
 /*
  * Reading a member's event history without asking for the whole chain.
@@ -108,19 +109,84 @@ function rateLimited(error: unknown): boolean {
 
 type CacheEntry = { scannedTo: number; events: ethers.Log[] };
 const cache = new Map<string, CacheEntry>();
+/** Scans under way, by key: a second caller waits on the first rather than starting its own. */
+const running = new Map<string, Promise<(ethers.Log | ethers.EventLog)[]>>();
+
+/*
+ * History from the block explorer, as the Command indexer reads it (indexer.ts).
+ *
+ * Base Sepolia's public node answers eth_getLogs 200 blocks at a time, and the chain makes about
+ * 450,000 blocks a day. The Housing Allowance Record, deployed on 25 Nov, was 4.65 million blocks
+ * old by 6 Dec: two scans of ~25,800 pages each, about two hours, and the Command Center's Money
+ * page waited on it until Railway cut the request at five minutes. The explorer answers a contract's
+ * logs over any range in one call, so a gap wider than HISTORY_GAP is read there, up to HISTORY_TAIL
+ * blocks short of the head (an explorer indexes a little behind), and the RPC pages the rest.
+ * A failed explorer read falls back to paging the RPC, as before.
+ */
+const HISTORY_TAIL = 3_000;
+type History = (chainId: number, address: string, from: number, to: number) => Promise<RawLog[]>;
+let history: History | null = (chainId, address, from, to) => explorerHistory(historyApi(chainId), address as `0x${string}`, from, to);
+
+type TopicFilter = Array<string | string[] | null>;
+/** The filter's topics, or null when it can't be told here (then the explorer isn't used). */
+async function topicsOf(contract: ethers.Contract, filter: ethers.ContractEventName): Promise<TopicFilter | null> {
+  const f = filter as { getTopicFilter?: () => Promise<TopicFilter> };
+  if (f && typeof f.getTopicFilter === 'function') return f.getTopicFilter();
+  if (typeof filter === 'string' && !filter.startsWith('0x')) {
+    const ev = contract.interface?.getEvent(filter);
+    return ev ? [ev.topicHash] : null;
+  }
+  return null;
+}
+const lc = (v: string | undefined) => (v ?? '').toLowerCase();
+const matches = (want: TopicFilter, topics: string[]) =>
+  want.every((w, i) => w == null || (Array.isArray(w) ? w.some((x) => lc(x) === lc(topics[i])) : lc(w) === lc(topics[i])));
+
+/** The explorer's logs as queryFilter returns them: an EventLog, decoded, when the contract knows the event. */
+function asEventLogs(contract: ethers.Contract, raw: RawLog[]): ethers.Log[] {
+  const provider = contract.runner as ethers.Provider;
+  return raw
+    .sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex)
+    .map((r) => {
+      const log = new ethers.Log(
+        { address: r.address, blockHash: r.blockHash, blockNumber: r.blockNumber, transactionHash: r.transactionHash, index: r.logIndex, transactionIndex: 0, topics: r.topics, data: r.data, removed: false },
+        provider,
+      );
+      const fragment = r.topics[0] ? contract.interface.getEvent(r.topics[0]) : null;
+      return fragment ? new ethers.EventLog(log, contract.interface, fragment) : log;
+    });
+}
 
 /**
  * Every log matching `filter`, fetched in provider-sized pages and cached across calls.
  *
  * `key` must identify the contract, event and any indexed argument, since entries are reused
  * verbatim -- two different filters sharing a key would serve each other's history.
+ *
+ * Progress is kept page by page: a scan that fails, or whose caller has gone, leaves what it read
+ * for the next one to carry on from. Only blocks actually read are recorded as scanned, so nothing
+ * is skipped; the caller of a scan that fails still gets the failure, never a partial answer.
  */
-export async function scanLogs(
+export function scanLogs(
   key: string,
   contract: ethers.Contract,
   filter: ethers.ContractEventName,
   chainId: number,
   /** Where to start for a contract deployed long after the chain's start block. */
+  startBlock?: number,
+): Promise<(ethers.Log | ethers.EventLog)[]> {
+  const already = running.get(key);
+  if (already) return already;
+  const scan = scanOnce(key, contract, filter, chainId, startBlock).finally(() => running.delete(key));
+  running.set(key, scan);
+  return scan;
+}
+
+async function scanOnce(
+  key: string,
+  contract: ethers.Contract,
+  filter: ethers.ContractEventName,
+  chainId: number,
   startBlock?: number,
 ): Promise<(ethers.Log | ethers.EventLog)[]> {
   /*
@@ -129,14 +195,25 @@ export async function scanLogs(
    */
   const provider = contract.runner as ethers.Provider;
   const latestBlock = await coalesce(`head:${chainId}`, () => provider.getBlockNumber());
-
   const cached = cache.get(key);
-  const from = cached ? cached.scannedTo + 1 : Math.max(startBlock ?? 0, logStartBlock(chainId, latestBlock));
-  const known = cached ? cached.events : [];
-
-  if (from > latestBlock) return known as (ethers.Log | ethers.EventLog)[];
-
-  const found: ethers.Log[] = [];
+  let from = cached ? cached.scannedTo + 1 : Math.max(startBlock ?? 0, logStartBlock(chainId, latestBlock));
+  let events: ethers.Log[] = cached ? cached.events : [];
+  if (from > latestBlock) return events as (ethers.Log | ethers.EventLog)[];
+  // a long gap: the explorer's history first, then the RPC for the last few thousand blocks
+  if (history && latestBlock - from > HISTORY_GAP && typeof contract.getAddress === 'function') {
+    const to = latestBlock - HISTORY_TAIL;
+    try {
+      const want = await topicsOf(contract, filter);
+      if (want) {
+        const raw = (await history(chainId, await contract.getAddress(), from, to)).filter((l) => l.blockNumber >= from && l.blockNumber <= to && matches(want, l.topics));
+        events = [...events, ...asEventLogs(contract, raw)];
+        from = to + 1;
+        cache.set(key, { scannedTo: to, events });
+      }
+    } catch (error) {
+      console.warn(`[logs] explorer history failed for ${key}; paging the RPC instead:`, (error as Error)?.message ?? error);
+    }
+  }
   let waits = 0;
   for (let start = from; start <= latestBlock; ) {
     const span = logSpan(chainId);
@@ -153,22 +230,21 @@ export async function scanLogs(
         await sleep(rateLimitDelaysMs[waits++]!);
         continue;
       }
-      // Anything else is not caught here: a partial scan cached as complete would under-report
-      // gains for good, and the caller already treats a failure as "no figure" rather than "zero".
+      // Anything else is not caught here. What was read so far stays cached as read (to `start - 1`),
+      // never as complete, and the caller treats the failure as "no figure" rather than "zero".
       throw error;
     }
-    found.push(...page);
+    events = [...events, ...page];
+    cache.set(key, { scannedTo: end, events });
     start = end + 1;
   }
-
-  const events = [...known, ...found];
-  cache.set(key, { scannedTo: latestBlock, events });
   return events as (ethers.Log | ethers.EventLog)[];
 }
-
 /** Tests only. */
 export function resetLogScan(): void {
   cache.clear();
+  running.clear();
+  history = null;
   spanByChain.clear();
   rateLimitDelaysMs = [1_000, 2_500];
 }
@@ -176,4 +252,9 @@ export function resetLogScan(): void {
 /** Tests only: the pauses before a rate-limited page is asked again. */
 export function setLogScanRateLimitDelays(delaysMs: number[]): void {
   rateLimitDelaysMs = delaysMs;
+}
+
+/** Tests only: where history over a long gap comes from (null: page the RPC, as tests expect by default). */
+export function setLogHistory(h: History | null): void {
+  history = h;
 }
