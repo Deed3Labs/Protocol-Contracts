@@ -33,7 +33,7 @@ import type { ChainReader } from '../services/command/onchain.js';
 import { codeStatus } from '../services/command/github.js';
 import { feedStatus, requestSync, type Feed } from '../services/command/feeds.js';
 import { liveFeeds, plaidWebhook, plaidWebhookKey, shopAddress } from '../services/command/feedSources.js';
-import { join } from '../services/command/waitlist.js';
+import { join, confirmJoin, confirmedPage } from '../services/command/waitlist.js';
 import { cachedSiteNow, type SiteNow } from '../services/command/siteNow.js';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES, publicCatalog, revalidateSite, uploadPhoto } from '../services/command/catalog.js';
 import type { MemberSource } from '../services/command/memberSource.js';
@@ -1557,14 +1557,28 @@ export function commandWebhookRouter(deps: { db: () => Promise<Db | null>; plaid
  * form submission, and "I want to join" is a place on the waitlist (Phase 7b). Rate-limited by address,
  * and it says the same thing whether the email was new or already waiting.
  */
-const JOIN = z.object({
-  as: z.enum(['member', 'shop', 'land', 'work']).default('member'),
-  name: z.string().trim().min(1).max(120),
-  email: z.string().trim().toLowerCase().email().max(200),
-  zip: z.string().trim().regex(/^\d{5}(-\d{4})?$/).optional().or(z.literal('')),
-  note: z.string().trim().max(2000).optional(),
-  poster: z.string().trim().regex(/^P-\d{1,6}$/).optional(),
-});
+const short = (n: number) => z.string().trim().max(n).optional().transform((v) => (v ? v : undefined));
+/**
+ * The join forms' request. The co-op's form sends a name, email and ZIP (source left as `website`);
+ * the Clear Money site sends `source: money`, an email, and maybe an invite or share code and its
+ * campaign, and no name.
+ */
+const JOIN = z
+  .object({
+    as: z.enum(['member', 'shop', 'land', 'work']).default('member'),
+    name: z.string().trim().max(120).optional(),
+    email: z.string().trim().toLowerCase().email().max(200),
+    zip: z.string().trim().regex(/^\d{5}(-\d{4})?$/).optional().or(z.literal('')),
+    note: z.string().trim().max(2000).optional(),
+    poster: z.string().trim().regex(/^P-\d{1,6}$/).optional(),
+    source: z.enum(['website', 'money']).default('website'),
+    invite: z.string().trim().regex(/^[A-Za-z0-9 -]{6,20}$/).optional().or(z.literal('')),
+    ref: z.string().trim().regex(/^[A-Za-z0-9-]{4,20}$/).optional().or(z.literal('')),
+    utm_source: short(100),
+    utm_medium: short(100),
+    utm_campaign: short(100),
+  })
+  .refine((j) => j.source === 'money' || !!j.name, { path: ['name'] });
 export function commandJoinRouter(deps: { db: () => Promise<Db | null>; limit?: RequestHandler; now?: () => Date }) {
   const router = forwardAsyncErrors(express.Router());
   router.post('/', deps.limit ?? passThrough, async (req, res) => {
@@ -1573,15 +1587,28 @@ export function commandJoinRouter(deps: { db: () => Promise<Db | null>; limit?: 
     const p = JOIN.safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: 'Check your name, email and ZIP' });
     // the other answers' fields (business, industry, property…): short strings only, kept as they came
-    const known = new Set(['as', 'name', 'email', 'zip', 'note', 'poster']);
+    const known = new Set(['as', 'name', 'email', 'zip', 'note', 'poster', 'source', 'invite', 'ref']);
     const details = Object.fromEntries(
       Object.entries(req.body as Record<string, unknown>)
         .filter(([k, v]) => !known.has(k) && /^[a-zA-Z]{1,40}$/.test(k) && typeof v === 'string' && v.trim())
         .slice(0, 20)
         .map(([k, v]) => [k, String(v).trim().slice(0, 300)]),
     );
-    await join(db, { ...p.data, zip: p.data.zip || undefined, details }, deps.now?.() ?? new Date());
-    res.status(201).json({ ok: true });
+    const device = req.header('x-device-fingerprint')?.trim().slice(0, 200) || undefined;
+    const r = await join(db, { ...p.data, zip: p.data.zip || undefined, invite: p.data.invite || undefined, ref: p.data.ref || undefined, details, ip: req.ip, device }, deps.now?.() ?? new Date());
+    if (r.status === 'invite_invalid') return res.status(400).json({ error: 'invite_invalid' });
+    // the co-op's form gets the answer it always had
+    if (p.data.source !== 'money' || r.status === 'kept') return res.status(201).json({ ok: true });
+    if (r.status === 'waitlisted') return res.status(201).json({ ok: true, status: r.status, position: r.position, link: r.link });
+    res.status(201).json({ ok: true, status: r.status });
+  });
+  // The link in a waitlist email (migration 0089): confirms the address once, then always lands on the
+  // site's joined page, told whether the link was good. A bad or unknown token gets no error page.
+  router.get('/confirm', deps.limit ?? passThrough, async (req, res) => {
+    const db = await deps.db();
+    const ok = !!db && (await confirmJoin(db, String(req.query.t ?? ''), deps.now?.() ?? new Date()).catch(() => false));
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, confirmedPage(ok));
   });
   return router;
 }

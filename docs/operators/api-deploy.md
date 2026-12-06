@@ -88,6 +88,8 @@ Each defaults to the lighter setting.
 | `DATA_CHAIN_IDS` | the active chain | Chains to fetch balances and transfers for, comma-separated. |
 | `MEMORY_MONITOR` | on | Logs memory every 5 minutes. `off` silences it. |
 | `POSTGRES_POOL_MAX` | 5 | Connections per Postgres pool. Raise it if queries queue. |
+| `ONBOARDING_GATE` | off | Invite-only sign-up: `on` lets a new member finish onboarding only from a sent batch, a redeemed member invite, or an email let in from the Command Center. Leave it off on `dev`, the open testnet demo. |
+| `WAITLIST_SECRET` | `REWARDS_TOKEN_SECRET` | Signs the waitlist's confirm links and hashes join IPs. Changing it voids links already sent. |
 
 ## Reading the memory logs
 

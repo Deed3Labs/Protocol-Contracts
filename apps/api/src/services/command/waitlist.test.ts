@@ -299,4 +299,20 @@ describe('Members, live', () => {
   test('live with no member source says so', async () => {
     await expect(membersSection(db, { level: SEE, reveal: false, now: NOW })).rejects.toThrow(/PROVIDER_MEMBERS=live reads the member app/);
   });
+
+  test('an activation recorded as it happened makes a member active, how they did it, and counts in the figures', async () => {
+    // Bo spent $5 (recorded); Ana's bank, an hour ago, came before her recorded deposit, so it stays
+    await db.query(`INSERT INTO command.member_activations (member_id, activated_at, how) VALUES (8, $1, 'five'), (7, $2, 'deposit')`, [day(0.1), NOW]);
+    try {
+      const m = await read(SEE, true);
+      const by = Object.fromEntries(m.MEMBERS.map((x) => [x.no, x]));
+      expect(by['M-0008']).toMatchObject({ status: 'active', fund: '$5', activeAt: day(0.1).getTime() });
+      expect(by['M-0007']).toMatchObject({ status: 'active', fund: 'Bank', activeAt: NOW.getTime() - 3600e3 });
+      expect(m.figures['members.activated.total']).toBe(3);
+      expect(m.figures['members.activated.rate']).toBe(100);
+      expect(m.figures['members.activated.how']).toEqual([['Bank', 1], ['Deposit', 1], ['$5', 1]]);
+    } finally {
+      await db.exec('DELETE FROM command.member_activations');
+    }
+  });
 });

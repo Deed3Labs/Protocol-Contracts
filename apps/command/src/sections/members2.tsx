@@ -519,7 +519,7 @@ function makeMembers() {
       net = JOINS - b.pace;
     const B13 = WAITING.filter(p => p.b13);
     const sizeSeg = <div className="seg sm" role="group" aria-label="Batch size">{[25, 50, 75, 100].map((n, __k) => <button key={__k} data-bsize={n} aria-pressed={b.size === n}>{n}</button>)}</div>;
-    const HOW = [['oldest', 'Oldest first', 'Whoever has waited longest. Nothing to explain.'], ['city', 'By city', 'Where a shop just went live or posters just went up.'], ['shop', 'By poster shop', 'People who signed up at one shop’s poster.'], ['picked', 'Hand-picked', 'Choose people yourself. Each pick is logged.']];
+    const HOW = [['oldest', 'In line', 'Whoever is next in line: oldest first, moved up by referrals. Nothing to explain.'], ['city', 'By city', 'Where a shop just went live or posters just went up.'], ['shop', 'By poster shop', 'People who signed up at one shop’s poster.'], ['picked', 'Hand-picked', 'Choose people yourself. Each pick is logged.']];
     const opts = b.how === 'city' ? <div className="chips2">{CITIES.map(([c], __k) => <button key={__k} className={b.cities.has(c) ? 'on' : ''} data-bcity={c}>{c}{" "}<span>{fmt(W.filter(p => p.city === c).length)}</span></button>)}</div> : b.how === 'shop' ? <div className="chips2">{SHOPS.map(([s], __k) => <button key={__k} className={b.shops.has(s) ? 'on' : ''} data-bshop={s}>{s}{" "}<span>{fmt(W.filter(p => p.shop === s).length)}</span></button>)}</div> : '';
     // right side of Plan: the people in it, or the queue to pick from
     const hq = b.hq.trim().toLowerCase();
@@ -542,6 +542,7 @@ function makeMembers() {
   }
   /* live: the batch waiting for a second person, approved or sent back in Needs you (the API's proposals) */
   const HOWN = {
+    line: 'in line',
     oldest: 'oldest first',
     cities: 'by city',
     shops: 'by poster shop',
@@ -789,7 +790,7 @@ function makeMembers() {
         return <><div className={`qg ${cls}`}><span className="qg-t"><b>{t}</b><span>{s}</span></span><span className="qg-n">{fmt(ppl.length)}</span></div>{ppl.slice(0, n).map(((x, __k) => <Fragment key={__k}>{right(x)}</Fragment>))}{left || n > 2 ? <div className="qm">{left ? <button data-wqmore={`${k}|${n + step}`}>{step === left ? `Show ${left === ppl.length - 2 ? 'the other ' : ''}${fmt(left)}` : `Show ${step} more`}<span>{step === left ? '' : ` · ${fmt(left)} left`}</span></button> : ''}{n > 2 ? <button data-wqmore={`${k}|2`} className="lss">Show fewer</button> : ''}</div> : ''}</>;
       };
       none = !g13.length && !g14.length && !rest.length;
-      body = <>{grp('b13', `Batch ${N13}`, LV ? 'Waiting for a second person' : 'Waiting on your approval', 'tlv', g13, p => qrow(p, <span className="qw">{TODAY - p.joined}d</span>))}{grp('b14', `Batch ${N14}`, M.b.how === 'oldest' ? 'As planned, oldest first' : 'As planned, ' + {
+      body = <>{grp('b13', `Batch ${N13}`, LV ? 'Waiting for a second person' : 'Waiting on your approval', 'tlv', g13, p => qrow(p, <span className="qw">{TODAY - p.joined}d</span>))}{grp('b14', `Batch ${N14}`, M.b.how === 'oldest' ? 'As planned, in line' : 'As planned, ' + {
           city: 'by city',
           shop: 'by poster shop',
           picked: 'hand-picked'
@@ -918,7 +919,8 @@ function makeMembers() {
     const body = {
       size: b.size,
       order: {
-        oldest: 'oldest',
+        // the line: oldest first, moved up by referrals (the API's default since migration 0088)
+        oldest: 'line',
         city: 'cities',
         shop: 'shops',
         picked: 'picked'

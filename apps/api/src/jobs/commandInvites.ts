@@ -1,11 +1,12 @@
 import { merchantDb } from '../config/merchantDb.js';
 import { sendMail } from '../services/command/mail.js';
-import { sendInvites } from '../services/command/waitlist.js';
+import { sendInvites, sendSiteMail } from '../services/command/waitlist.js';
 
 /*
  * The Command Center's invite emails (Phase 7b): a batch, once approved, queues one email for each
  * person it took; this sends them a minute at a time through Resend, and tries a failed one again
- * up to 5 times, 10 minutes apart. Off with COMMAND_INVITES=off.
+ * up to 5 times, 10 minutes apart. It sends the Clear Money site's waitlist emails the same way
+ * (command.waitlist_mail). Off with COMMAND_INVITES=off.
  */
 
 let running = false;
@@ -18,6 +19,9 @@ async function tick(): Promise<void> {
     if (!db) return;
     const r = await sendInvites(db, sendMail, new Date());
     if (r.sent || r.failed) console.log(`[invites] sent ${r.sent}${r.failed ? `, ${r.failed} failed (tried again later)` : ''}`);
+    // the Clear Money site's emails: a new place in line, a reminder, an invite redeemed
+    const m = await sendSiteMail(db, sendMail, new Date());
+    if (m.sent || m.failed) console.log(`[invites] site emails sent ${m.sent}${m.failed ? `, ${m.failed} failed (tried again later)` : ''}`);
   } catch (error) {
     console.error('[invites] run failed:', (error as Error).message);
   } finally {
