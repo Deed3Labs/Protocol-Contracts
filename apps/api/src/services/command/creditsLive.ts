@@ -30,29 +30,56 @@ export interface CreditsSource {
 
 export interface CreditsLiveDeps extends CreditsSource {
   reader: ChainReader;
+  /** How long Money waits on each part before showing it as unread (it carries on in the background). */
+  budgetMs?: number;
 }
+
+/*
+ * The Money page waits on this, so no part may hold it up. The Housing Allowance totals scan the
+ * record's events, and a cold scan once took hours (logScan.ts); the page sat until Railway cut the
+ * request at five minutes and the Command Center said it couldn't reach Clear. A part not back in
+ * time shows as unread, like one that failed; its scan keeps going and the next read finds it done.
+ */
+const BUDGET_MS = 15_000;
+const inTime = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
+  new Promise((resolve) => {
+    const t = setTimeout(() => resolve(null), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      () => {
+        clearTimeout(t);
+        resolve(null);
+      },
+    );
+  });
 
 /** Credits are 6-decimal amounts on their ledger; Command shows whole credits. */
 const credits = (v: unknown) => Math.round(Number(BigInt(String(v)) / 10_000n) / 100);
 
 export async function creditsLive(d: CreditsLiveDeps): Promise<CreditsLive> {
+  const ms = d.budgetMs ?? BUDGET_MS;
   const [line, ledger, housing] = await Promise.all([
-    d.reader
-      .read([
-        { contract: 'PointsIssuer', fn: 'outstanding' },
-        { contract: 'PointsIssuer', fn: 'cap' },
-      ])
-      .then(([outstanding, cap]) => ({ outstanding: credits(outstanding), cap: credits(cap) }))
-      .catch(() => null),
-    d
-      .ledger()
-      .then((t) => ({
+    inTime(
+      d.reader
+        .read([
+          { contract: 'PointsIssuer', fn: 'outstanding' },
+          { contract: 'PointsIssuer', fn: 'cap' },
+        ])
+        .then(([outstanding, cap]) => ({ outstanding: credits(outstanding), cap: credits(cap) })),
+      ms,
+    ),
+    inTime(
+      d.ledger().then((t) => ({
         ...t,
         mintedTotal: t.minted.saving + t.minted.rent + t.minted.bill,
         mintedWeek: t.byDay.slice(-7).reduce((a, b) => a + b.minted, 0),
-      }))
-      .catch(() => null),
-    d.housing ? d.housing().catch(() => null) : Promise.resolve(null),
+      })),
+      ms,
+    ),
+    d.housing ? inTime(d.housing(), ms) : Promise.resolve(null),
   ]);
   return { line, ledger, housing };
 }
