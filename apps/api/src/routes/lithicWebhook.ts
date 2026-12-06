@@ -5,6 +5,7 @@ import { cardStore } from '../services/lithic/cardStore.js';
 import { recordDeposit } from '../services/deposits/depositReceiptService.js';
 import { handleReturn } from '../services/lithic/achOriginationService.js';
 import { handleCardTransaction } from '../services/lithic/cardTransactionEvents.js';
+import { noteActivation } from '../services/command/activation.js';
 
 /** The ACH originator's company id on a Lithic payment, when Lithic reports one. */
 function achCompanyIdOf(payload: Record<string, unknown>): string | null {
@@ -173,6 +174,8 @@ router.post('/', async (req: RawBodyRequest, res: Response) => {
         });
 
         if (outcome.recorded) {
+          // their direct deposit landing: the first of $5 or more activates them (in the background)
+          noteActivation({ wallet: member.wallet }, 'deposit', { amountCents: Math.round(amountCents) });
           console.log(
             `[lithic/webhook] ACH receipt ${amountCents}c → settled ${outcome.plan?.settledCents ?? 0}c,` +
               ` savings ${outcome.toSavingsCents}c, cash ${outcome.toCashCents}c`,

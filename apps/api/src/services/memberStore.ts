@@ -2491,6 +2491,24 @@ export class MemberStore {
     return v ? new Date(v) : null;
   }
 
+  /** The member a wallet belongs to (their primary wallet, or one they've linked), for the activation record. */
+  async memberIdByWallet(walletAddress: string): Promise<number | null> {
+    await this.ensureReady();
+    const addr = normalizeWalletAddress(walletAddress);
+    const pool = this.mustPool();
+    const result = await withRetry(async () => {
+      return pool.query<{ id: number }>(
+        `SELECT id FROM ${TABLE_MEMBERS}
+           WHERE primary_wallet = $1
+              OR id = (SELECT member_id FROM ${TABLE_WALLETS} WHERE wallet_address = $1 AND status = 'ACTIVE' LIMIT 1)
+           LIMIT 1`,
+        [addr],
+      );
+    });
+    const id = result.rows[0]?.id;
+    return id == null ? null : Number(id);
+  }
+
   async getMembershipPlanByWallet(walletAddress: string): Promise<MemberMembershipPlan> {
     await this.ensureReady();
     const addr = normalizeWalletAddress(walletAddress);

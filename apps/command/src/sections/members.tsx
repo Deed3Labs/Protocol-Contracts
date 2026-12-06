@@ -264,7 +264,7 @@ export function mOverview() {
   );
   const how = [
     ['Connected a bank', mCount((m) => m.fund === 'Bank')],
-    ['Added $5', mCount((m) => m.fund === '$5')],
+    ['Spent $5', mCount((m) => m.fund === '$5')],
     ['Direct deposit', mCount((m) => m.fund === 'Deposit')],
   ];
   const fund = gCell(
@@ -841,7 +841,7 @@ export function memberPane() {
     ['Invited', m.invited, `Batch ${m.batch}`],
   ];
   if (m.opened) ev.push(['Opened an account', m.opened, 'In the Clear app']);
-  if (m.activeAt) ev.push([m.fund === 'Bank' ? 'Connected a bank' : m.fund === '$5' ? 'Added $5' : 'Set up direct deposit', m.activeAt, 'Now active']);
+  if (m.activeAt) ev.push([m.fund === 'Bank' ? 'Connected a bank' : m.fund === '$5' ? 'Spent $5' : 'Set up direct deposit', m.activeAt, 'Now active']);
   if (m.spentAt) ev.push(['First spend', m.spentAt, `$10.00 at ${m.spend}`]);
   const next =
     m.status === 'invited'

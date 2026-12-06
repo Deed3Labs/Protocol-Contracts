@@ -9,6 +9,7 @@ import { recordOverhead, type OrderRow } from './shopModel.js';
 import type { Person } from './store.js';
 import { requestSync } from './feeds.js';
 import { BATCH_ORDERS, sendBatch } from './waitlist.js';
+import { letIn, stopLettingIn } from './signupGate.js';
 import { ActionError } from './actionError.js';
 import { settlementActions } from './settlementActions.js';
 import { overLimit, readSetting, settingsActions } from './settings.js';
@@ -485,10 +486,29 @@ const members: Record<string, Action> = {
       if (!r.rows.length) throw new ActionError(404, 'NOT_FOUND', 'That tag isn’t on them');
     },
   },
+  // The gate's override (migration 0089): let one email sign up without an invite, or stop letting it.
+  // Takes Approve on Members; the audit row says who and why, and the summary names no one.
+  'let-in': {
+    body: z.object({ email: z.string().trim().toLowerCase().email().max(200), why: text(300).min(1) }),
+    level: APPROVE,
+    summary: () => 'Let someone sign up without an invite',
+    apply: async ({ tx, person, at }, b) => {
+      await letIn(tx, b.email, b.why, person.id, at);
+    },
+  },
+  'let-in-off': {
+    body: z.object({ email: z.string().trim().toLowerCase().email().max(200) }),
+    level: APPROVE,
+    summary: () => 'Stopped letting someone sign up without an invite',
+    apply: async ({ tx }, b) => {
+      if (!(await stopLettingIn(tx, b.email))) throw new ActionError(404, 'NOT_FOUND', 'That email isn’t on the list');
+    },
+  },
   resend: { body: member, summary: () => 'Resend a member’s invite', outbox: true },
   nudge: { body: member, summary: () => 'Nudge a member to finish joining', outbox: true },
   off: { body: member.extend({ reason: text(200).default('') }), summary: () => 'Turn off a member’s access', outbox: true },
   // live (Phase 7b): once a second person approves, the next people waiting get their codes and the
+  // (default order: the line, oldest first moved up by referrals, migration 0088)
   // emails are queued for the invite job; on the seed it's recorded, as before. Who goes first: the old
   // page's oldest, posters or city (Redlands first), or the redesign's cities, shops (their posters) or
   // people picked by hand, which take no one else; `why` is what was said for skipping people who waited longer.
@@ -496,7 +516,7 @@ const members: Record<string, Action> = {
     body: z
       .object({
         size: z.number().int().positive().max(500),
-        order: text(40).default('oldest'),
+        order: text(40).default('line'),
         cities: z.array(text(80).min(1)).max(50).optional(),
         posters: z.array(text(120).min(1)).max(200).optional(),
         ids: z.array(z.number().int().positive()).max(500).optional(),
@@ -507,7 +527,7 @@ const members: Record<string, Action> = {
     second: () => true,
     apply: async ({ tx, person, at }, b) => {
       if (providerFor('members') !== 'live') return;
-      const order = BATCH_ORDERS.find((o) => o === b.order) ?? 'oldest';
+      const order = BATCH_ORDERS.find((o) => o === b.order) ?? 'line';
       try {
         return await sendBatch(tx, b.size, order, who(person), at, { cities: b.cities, posters: b.posters, ids: b.ids });
       } catch (e: any) {

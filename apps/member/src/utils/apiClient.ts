@@ -86,7 +86,9 @@ async function apiRequestOnce<T>(
 
   try {
     const { timeout: _, ...fetchOptions } = options; // Remove timeout from fetch options
-    const authToken = await getAccessToken().catch(() => null);
+    // getAccessToken throws synchronously while no PrivyProvider is mounted; that must cost the token,
+    // not the whole request.
+    const authToken = await Promise.resolve().then(() => getAccessToken()).catch(() => null);
     const activeWallet = getActiveWallet();
     const stepUpToken = currentStepUpToken();
     const method = (fetchOptions.method ?? 'GET').toUpperCase();
@@ -137,6 +139,13 @@ async function apiRequestOnce<T>(
         if (response.status === 403 && (reauthCode === 'REAUTH_REQUIRED' || reauthCode === 'STEP_UP_UNAVAILABLE')) {
           const said = (errorData as { error?: unknown }).error;
           return { error: typeof said === 'string' && said ? said : 'Confirm it\u2019s you to continue.', code: reauthCode };
+        }
+        // Onboarding refused by the waitlist gate (signupGate.ts): { error: code, message: text }.
+        // Keep both, so the onboarding screens can show the server's text instead of a generic failure.
+        const waitlistCode = (errorData as { error?: unknown } | null)?.error;
+        if (waitlistCode === 'waitlist_required' || waitlistCode === 'waitlist_unavailable') {
+          const text = (errorData as { message?: unknown }).message;
+          return { error: typeof text === 'string' && text ? text : 'Clear is invite-only for now.', code: waitlistCode };
         }
         if (errorData && typeof errorData === 'object') {
           // Routes in this codebase are inconsistent: some return { message }, many return { error }.
@@ -1928,6 +1937,8 @@ export async function submitMemberOnboarding(): Promise<MemberAccountCenterRespo
     method: 'POST',
     body: JSON.stringify({}),
   });
+  // The waitlist gate's refusal is the one failure worth showing as the server says it.
+  if (response.code === 'waitlist_required' || response.code === 'waitlist_unavailable') throw new Error(response.error);
   if (response.error || !response.data) return null;
   return response.data;
 }

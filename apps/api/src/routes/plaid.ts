@@ -21,6 +21,7 @@ import {
 import { getRedisClient, CacheService, CacheKeys } from '../config/redis.js';
 import { requireWalletMatch } from '../middleware/auth.js';
 import { memberStore } from '../services/memberStore.js';
+import { noteActivation } from '../services/command/activation.js';
 import { plaidTokenStore } from '../services/plaidTokenStore.js';
 
 const router = Router();
@@ -404,6 +405,8 @@ router.post('/exchange-token', async (req: Request, res: Response) => {
       });
     }
     await plaidTokenStore.upsertItem(key, itemId, accessToken, plaidScope.memberId);
+    // a bank account connected: the first activates the member (in the background)
+    noteActivation({ memberId: plaidScope.memberId, wallet: key }, 'bank');
 
     // Invalidate balance cache so next fetch (or client refresh) returns all linked accounts
     await invalidatePlaidCaches(plaidScope);

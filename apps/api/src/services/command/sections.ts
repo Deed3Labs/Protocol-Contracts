@@ -18,7 +18,7 @@ import { feedRows } from './feeds.js';
 import { bankLive, cardSpend, depositRail } from './moneyFeeds.js';
 import { catalogPayload, catalogProducts, siteProduct, variantParts, type ShopProduct, type SiteProduct } from './catalog.js';
 import type { MemberSource } from './memberSource.js';
-import { BATCH_ORDERS, WAITING_ID, WINDOW_DAYS, pickFrom, waitNo, waitlistFigures } from './waitlist.js';
+import { BATCH_ORDERS, WAITING_ID, WINDOW_DAYS, lineBoost, lineSort, pickFrom, referralCounts, waitNo, waitlistFigures } from './waitlist.js';
 import { codeActivity, codeChanges, codeConfig } from './github.js';
 import { cohortsOf } from './cohorts.js';
 import { safeConfig } from './safe.js';
@@ -122,12 +122,15 @@ interface WaitlistDbRow {
 }
 const readWaitlist = async (db: Queryable) =>
   (await db.query<WaitlistDbRow>('SELECT id, name, city, source, poster, joined_at, batch, invite_code, invited_at FROM command.waitlist ORDER BY joined_at, id')).rows;
-/** Everyone not invited yet, in line: never at Totals (a place in line and a join time point to one person). */
-function waitingRows(wl: WaitlistDbRow[], names: Names): WaitingRow[] | null {
+/** Everyone not invited yet (no batch, no member's invite), in line: oldest first, moved up by referrals (migration 0088). */
+async function inLine(db: Queryable, wl: WaitlistDbRow[]): Promise<WaitlistDbRow[]> {
+  return lineSort(wl.filter((w) => w.batch == null && w.invite_code == null), await referralCounts(db), await lineBoost(db));
+}
+/** Everyone waiting, in line: never at Totals (a place in line and a join time point to one person). */
+function waitingRows(line: WaitlistDbRow[], names: Names): WaitingRow[] | null {
   if (names === 'none') return null;
   const shown = nameFor(names);
-  return wl
-    .filter((w) => w.batch == null)
+  return line
     .map((w, i) => {
       const [first, last] = splitName(w.name);
       return { id: WAITING_ID + w.id, no: waitNo(w.id), first: shown(first), last: shown(last), pos: i + 1, joined: ms(w.joined_at)!, city: w.city, src: w.source === 'poster' ? 'Poster' : 'Website', poster: w.poster };
@@ -271,7 +274,7 @@ async function membersRows(db: Queryable, o: ReadOptions): Promise<MembersPayloa
     B_ACT: sent.map((b) => count(b.number, 'active')),
     B_OPEN: sent.map((b) => count(b.number, 'opened')),
     NEXT_BATCH,
-    WAITLIST: waitingRows(await readWaitlist(db), names),
+    WAITLIST: waitingRows(await inLine(db, await readWaitlist(db)), names),
     BATCHES: batchRows(sent, full),
     FORMS: form.rows,
     // the seed's figures are the prototype's own, exactly: the join form's count is the rows'
@@ -300,6 +303,8 @@ async function membersLive(db: Queryable, o: ReadOptions, keep?: { rows?: Member
   const wl = await readWaitlist(db);
   const invite = new Map(wl.filter((w) => w.invite_code).map((w) => [w.invite_code!, w]));
   const joinedCodes = new Set(roster.map((m) => m.inviteCode).filter(Boolean));
+  // each member's activation as recorded when it happened (activation.ts): a bank connected, a deposit, a $5 transaction
+  const activations = await readActivations(db);
   const shown = nameFor(names);
   const split = splitName;
   const row = (m: Omit<MemberRow, 'left' | 'quiet'>): MemberRow => ({ ...m, left: WINDOW_DAYS - Math.round((asOf - m.invited) / DAY), quiet: m.status === 'invited' && (asOf - m.invited) / DAY >= 21 });
@@ -307,12 +312,14 @@ async function membersLive(db: Queryable, o: ReadOptions, keep?: { rows?: Member
   // invited by a batch, and not signed up yet
   const waiting = wl.filter((w) => w.invite_code && !joinedCodes.has(w.invite_code)).map((w) => {
     const [first, last] = split(w.name);
-    return row({ id: WAITING_ID + w.id, no: waitNo(w.id), first: shown(first), last: shown(last), batch: w.batch!, invited: ms(w.invited_at)!, joined: ms(w.joined_at)!, city: w.city, src: w.source === 'poster' ? 'Poster' : 'Website', status: 'invited', poster: w.poster, last_: ms(w.invited_at)! });
+    return row({ id: WAITING_ID + w.id, no: waitNo(w.id), first: shown(first), last: shown(last), batch: w.batch ?? 0, invited: ms(w.invited_at)!, joined: ms(w.joined_at)!, city: w.city, src: w.source === 'poster' ? 'Poster' : 'Website', status: 'invited', poster: w.poster, last_: ms(w.invited_at)! });
   });
   const members = roster.map((m) => {
     const w = m.inviteCode ? invite.get(m.inviteCode) : undefined;
     const got = m.wallets.map((x) => miles.get(x)).filter(Boolean) as Array<NonNullable<ReturnType<typeof miles.get>>>;
-    const funded = got.map((g) => g.funded).filter(Boolean).sort((a, b) => a!.at - b!.at)[0];
+    // the first of what the money shows and what was recorded as it happened
+    const act = activations.get(m.id);
+    const funded = [...got.map((g) => g.funded), act].filter(Boolean).sort((a, b) => a!.at - b!.at)[0];
     const spend = got.map((g) => g.spend).filter(Boolean).sort((a, b) => a!.at - b!.at)[0];
     const [first, last] = split(m.name);
     const r: Omit<MemberRow, 'left' | 'quiet'> = {
@@ -358,8 +365,9 @@ async function membersLive(db: Queryable, o: ReadOptions, keep?: { rows?: Member
   if (p.length) {
     const body = p[0].payload.body;
     const size = Number(body.size);
-    const order = BATCH_ORDERS.find((o) => o === body.order) ?? 'oldest';
-    const take = pickFrom(wl.filter((w) => w.batch == null), size, order, body);
+    const order = BATCH_ORDERS.find((o) => o === body.order) ?? 'line';
+    // the line for `line`; every other order starts from the oldest
+    const take = pickFrom(order === 'line' ? await inLine(db, wl) : wl.filter((w) => w.batch == null && w.invite_code == null), size, order, body);
     NEXT_BATCH = {
       number: n[0].number,
       size,
@@ -385,6 +393,8 @@ async function membersLive(db: Queryable, o: ReadOptions, keep?: { rows?: Member
     ...(await waitlistFigures(db, now)),
     'members.weekly.opened': ends.map((end) => all.filter((m) => m.opened != null && m.opened < end && m.opened >= end - 7 * DAY).length),
     'members.weekly.active_total': ends.map((end) => all.filter((m) => before(m.activeAt, end)).length),
+    // activation: a bank connected, a deposit, or a transaction of $5 or more (activation.ts)
+    ...activationFigures(members),
     'members.weekly.first_spend_total': ends.map((end) => all.filter((m) => before(m.spentAt, end)).length),
     // no source says which first spends were a poster's $10 yet
     'members.first_spends.poster_ten': 0,
@@ -397,12 +407,35 @@ async function membersLive(db: Queryable, o: ReadOptions, keep?: { rows?: Member
     B_ACT: batches.map((b) => count(b.number, 'active')),
     B_OPEN: batches.map((b) => count(b.number, 'opened')),
     NEXT_BATCH,
-    WAITLIST: waitingRows(wl, names),
+    WAITLIST: waitingRows(await inLine(db, wl), names),
     BATCHES: batchRows(batches, all),
     FORMS: form.rows,
     figures: { ...(await figures(db, 'members')), ...live },
     asOf,
     names,
+  };
+}
+
+/** Each member's first activation as recorded (command.member_activations), by member id. */
+async function readActivations(db: Queryable): Promise<Map<number, { at: number; with: string }>> {
+  const { rows } = await db
+    .query<{ member_id: number; activated_at: Date; how: string }>('SELECT member_id, activated_at, how FROM command.member_activations')
+    .catch((e: { code?: string }) => {
+      // before migration 0088 there's no table: nobody has activated
+      if (e?.code === '42P01') return { rows: [] as { member_id: number; activated_at: Date; how: string }[] };
+      throw e;
+    });
+  return new Map(rows.map((r) => [Number(r.member_id), { at: ms(r.activated_at)!, with: r.how in FUND ? r.how : 'deposit' }]));
+}
+
+/** How many members (signed up) activated, the share of them, and how: Bank, Deposit or $5. */
+export function activationFigures(members: MemberRow[]): Record<string, unknown> {
+  const active = members.filter((m) => m.status === 'active');
+  const how = (label: string) => active.filter((m) => m.fund === label).length;
+  return {
+    'members.activated.total': active.length,
+    'members.activated.rate': members.length ? Math.round((active.length / members.length) * 1000) / 10 : 0,
+    'members.activated.how': [['Bank', how('Bank')], ['Deposit', how('Deposit')], ['$5', how('$5')]],
   };
 }
 
