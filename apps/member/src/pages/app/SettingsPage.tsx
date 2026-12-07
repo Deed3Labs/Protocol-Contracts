@@ -49,12 +49,14 @@ import { SETTINGS_PAGES, settingsPageOf, type SettingsPageId, type SettingsSecti
  * a pane and keeps Advanced lit on the rail.
  */
 
-const RAIL: { id: SettingsSection | 'advanced'; label: string; detail: string }[] = [
+const RAIL: { id: SettingsSection | 'advanced' | 'invites'; label: string; detail: string }[] = [
   { id: 'account', label: 'Account', detail: 'Name, contact, identity' },
   { id: 'membership', label: 'Membership', detail: 'Shares, votes, your co-op record' },
   { id: 'security', label: 'Security', detail: 'Passkeys, devices, recovery' },
   { id: 'notifications', label: 'Notifications', detail: 'What reaches you and how' },
   { id: 'contacts', label: 'Contacts', detail: 'People you send to and partners you follow' },
+  // A page of its own (/invites), not a settings pane: it's somewhere to act, reached from here.
+  { id: 'invites', label: 'Invite friends', detail: 'Let friends skip the waitlist' },
   { id: 'linked', label: 'Linked accounts', detail: 'Banks and cards that clear your balance' },
   // Appearance returns with the dark/dusk pass; while the theme is pinned there is nothing to pick.
   ...(THEME_PINNED ? [] : [{ id: 'appearance' as const, label: 'Appearance', detail: 'Theme and display' }]),
@@ -560,6 +562,10 @@ export default function SettingsPage({
                 <button key={item.id} type="button" className={railClass(item.id)} onClick={() => setAdvancedOpen(true)}>
                   {item.label}
                 </button>
+              ) : item.id === 'invites' ? (
+                <Link key={item.id} to="/invites">
+                  {item.label}
+                </Link>
               ) : (
                 <Link
                   key={item.id}
@@ -618,7 +624,7 @@ export default function SettingsPage({
               <TwoLineRow
                 title={item.label}
                 detail={item.detail}
-                onSelect={() => (item.id === 'advanced' ? setAdvancedOpen(true) : go(item.id))}
+                onSelect={() => (item.id === 'advanced' ? setAdvancedOpen(true) : item.id === 'invites' ? navigate('/invites') : go(item.id))}
               />
             )),
           )}

@@ -32,6 +32,8 @@ import ScanPage from '@/pages/app/ScanPage';
 import CodePage from '@/pages/app/CodePage';
 import ExplainerPage from '@/pages/app/ExplainerPage';
 import PartnersPage from '@/pages/app/PartnersPage';
+import InvitesPage from '@/pages/app/InvitesPage';
+import { INVITES_DAY_ONE, INVITES_IN_USE } from '@/data/invitesPreview';
 import SendPage from '@/pages/app/SendPage';
 import ChargesPage from '@/pages/app/ChargesPage';
 import { chargeActivityRows } from '@/lib/memberCharges';
@@ -1169,6 +1171,7 @@ export default function PreviewApp() {
                         <Route path="/card" element={<CardPreviewFrame empty={empty} />} />
                         <Route path="/contacts" element={<Navigate to="/settings/contacts" replace />} />
                         <Route path="/partners" element={<PartnersPage />} />
+                        <Route path="/invites" element={<InvitesPage key={String(empty)} view={{ status: 'ready', data: empty ? INVITES_DAY_ONE : INVITES_IN_USE }} />} />
                         <Route
                           path="/assurance"
                           element={<AssurancePage data={empty ? SAVINGS_DAY_ONE : SAVINGS_IN_USE} />}

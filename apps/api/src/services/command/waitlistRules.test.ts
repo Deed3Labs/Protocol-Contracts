@@ -217,7 +217,7 @@ describe('member invites', () => {
   };
 
   test('5 at sign-up, and no more', async () => {
-    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, unlock: 'Signup', unlocked: true, left: 5, converted: 0, untilMore: 3 });
+    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, unlock: 'Signup', unlocked: true, left: 5, converted: 0, untilMore: 3, earn: { bonus: 5, every: 3 } });
     for (let i = 0; i < 5; i++) await createMemberInvite(db, 7, now);
     await expect(createMemberInvite(db, 7, now)).rejects.toMatchObject({ status: 409, code: 'NO_INVITES_LEFT' });
   });
@@ -241,13 +241,16 @@ describe('member invites', () => {
     await recordActivation(db, { memberId: 100, email: 'inv0@example.com', how: 'bank' }, now);
     await recordActivation(db, { memberId: 101, email: 'inv1@example.com', how: 'five' }, now);
     expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, left: 0, converted: 2, untilMore: 1 });
+    // each invite says whether it was used and whether that person activated (the app's Invites page)
+    const states = (await memberInvites(db, 7)).invites.map((i) => [i.redeemedAt != null, i.activatedAt != null]);
+    expect(states).toEqual([[true, true], [true, true], [true, false], [true, false], [false, false]]);
     await recordActivation(db, { memberId: 102, email: 'Inv2@Example.com', how: 'deposit' }, now);
     expect(await memberInvites(db, 7)).toMatchObject({ allowance: 10, left: 5, converted: 3, untilMore: 3 });
     for (let i = 0; i < 5; i++) await createMemberInvite(db, 7, now);
     await expect(createMemberInvite(db, 7, now)).rejects.toMatchObject({ status: 409, code: 'NO_INVITES_LEFT' });
     // the settings move it: a bonus of 0 earns nothing
     await setting('invites_bonus', 0);
-    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, left: 0, untilMore: null });
+    expect(await memberInvites(db, 7)).toMatchObject({ allowance: 5, left: 0, untilMore: null, earn: null });
   });
 });
 

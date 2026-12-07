@@ -42,6 +42,7 @@ import PartnersPage from "@/pages/app/PartnersPage";
 import SendRoute from "@/pages/app/SendRoute";
 import EarnRoute from "@/pages/app/EarnRoute";
 import SettingsRoute from "@/pages/app/SettingsRoute";
+import InvitesRoute from "@/pages/app/InvitesRoute";
 
 function App() {
   // Check if splash has been shown in this session
@@ -213,6 +214,7 @@ function App() {
                       <Route path="/card" element={<CardRoute />} />
                       <Route path="/contacts" element={<Navigate to="/settings/contacts" replace />} />
                       <Route path="/partners" element={<PartnersPage />} />
+                      <Route path="/invites" element={<InvitesRoute />} />
                       <Route path="/assurance" element={<AssuranceRoute />} />
                       <Route path="/assurance/reserve" element={<AssuranceReservePage />} />
                       <Route path="/assurance/reports" element={<ReserveReportsPage />} />
