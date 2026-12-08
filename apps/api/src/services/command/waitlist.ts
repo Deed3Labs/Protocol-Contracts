@@ -409,6 +409,8 @@ export interface MemberInviteRow {
   link: string;
   createdAt: number;
   redeemedAt: number | null;
+  /** When the person who used it activated (a bank connected, a deposit, a $5 transaction): what earns more invites. */
+  activatedAt: number | null;
 }
 export interface MemberInvites {
   /** How many codes they can have in all: the unlocked count plus what they've earned. */
@@ -421,6 +423,8 @@ export interface MemberInvites {
   /** How many of the people they invited have activated, and how many more until they earn more invites (null when nothing more can be earned). */
   converted: number;
   untilMore: number | null;
+  /** What's earned: `bonus` more invites for every `every` invitees who activate (null when nothing can be earned). */
+  earn: { bonus: number; every: number } | null;
   invites: MemberInviteRow[];
 }
 
@@ -444,7 +448,8 @@ export async function memberInvites(db: Queryable, memberId: number, env: Record
     left: unlocked ? Math.max(0, allowance - rows.length) : 0,
     converted,
     untilMore: a.bonus && a.every ? a.every - (converted % a.every) : null,
-    invites: rows.map((r) => ({ code: r.code, link: memberInviteLink(r.code, env), createdAt: new Date(r.created_at).getTime(), redeemedAt: r.redeemed_at ? new Date(r.redeemed_at).getTime() : null })),
+    earn: a.bonus && a.every ? { bonus: a.bonus, every: a.every } : null,
+    invites: rows.map((r) => ({ code: r.code, link: memberInviteLink(r.code, env), createdAt: new Date(r.created_at).getTime(), redeemedAt: r.redeemed_at ? new Date(r.redeemed_at).getTime() : null, activatedAt: r.redeemed_at && r.activated_at ? new Date(r.activated_at).getTime() : null })),
   };
 }
 
@@ -465,7 +470,7 @@ export async function createMemberInvite(db: Db, memberId: number, now: Date, en
          ON CONFLICT (code) DO NOTHING RETURNING code, created_at`,
         [code, memberId, now],
       );
-      if (rows[0]) return { code: rows[0].code, link: memberInviteLink(rows[0].code, env), createdAt: new Date(rows[0].created_at).getTime(), redeemedAt: null };
+      if (rows[0]) return { code: rows[0].code, link: memberInviteLink(rows[0].code, env), createdAt: new Date(rows[0].created_at).getTime(), redeemedAt: null, activatedAt: null };
       if (tries > 5) throw new Error('Couldn’t make a unique invite code');
     }
   });

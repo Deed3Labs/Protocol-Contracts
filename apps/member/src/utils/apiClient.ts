@@ -140,10 +140,11 @@ async function apiRequestOnce<T>(
           const said = (errorData as { error?: unknown }).error;
           return { error: typeof said === 'string' && said ? said : 'Confirm it\u2019s you to continue.', code: reauthCode };
         }
-        // Onboarding refused by the waitlist gate (signupGate.ts): { error: code, message: text }.
+        // Onboarding refused by the waitlist gate (signupGate.ts), or a member's invites locked or used up
+        // (routes/memberInvites.ts): { error: code, message: text }.
         // Keep both, so the onboarding screens can show the server's text instead of a generic failure.
         const waitlistCode = (errorData as { error?: unknown } | null)?.error;
-        if (waitlistCode === 'waitlist_required' || waitlistCode === 'waitlist_unavailable') {
+        if (waitlistCode === 'waitlist_required' || waitlistCode === 'waitlist_unavailable' || waitlistCode === 'INVITES_LOCKED' || waitlistCode === 'NO_INVITES_LEFT') {
           const text = (errorData as { message?: unknown }).message;
           return { error: typeof text === 'string' && text ? text : 'Clear is invite-only for now.', code: waitlistCode };
         }
@@ -3115,6 +3116,22 @@ export async function removeStepUp(): Promise<boolean> {
 }
 
 /** The member's own disputes, newest first. */
+/**
+ * The member's invites (GET /api/members/me/invites): their codes, what each became, and what's left.
+ * `locked` carries the server's words when invites haven't unlocked yet (INVITES_LOCKED).
+ */
+export async function getMemberInvites(): Promise<{ data?: import('@/lib/invites').MemberInvites; locked?: string; error?: string }> {
+  const r = await apiRequest<import('@/lib/invites').MemberInvites>('/api/members/me/invites');
+  if (r.code === 'INVITES_LOCKED') return { locked: r.error };
+  return r.error || !r.data ? { error: r.error || 'We couldn’t load your invites just now.' } : { data: r.data };
+}
+
+/** Makes one invite code, if the member has one left (POST /api/members/me/invites). */
+export async function createMemberInvite(): Promise<{ invite?: import('@/lib/invites').MemberInvite; error?: string }> {
+  const r = await apiRequest<{ invite: import('@/lib/invites').MemberInvite }>('/api/members/me/invites', { method: 'POST' });
+  return r.error || !r.data?.invite ? { error: r.error || 'We couldn’t make an invite just now.' } : { invite: r.data.invite };
+}
+
 export async function getMyDisputes(): Promise<import('@/lib/clearModel').MemberDispute[] | null> {
   const r = await apiRequest<{ disputes: import('@/lib/clearModel').MemberDispute[] }>('/api/disputes');
   return r.error || !r.data ? null : r.data.disputes;
