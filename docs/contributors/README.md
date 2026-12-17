@@ -17,7 +17,7 @@ handled by Clear Properties, not by Clear's contracts. Contributor shares are no
 |---|---|
 | [How contributing works](./how-contributing-works.md) | Who holds contributed property, the four steps, what kinds of property, why a contribution is meant to be held, and how it starts |
 | [What shares are](./shares.md) | The shares a contributor holds, how they are issued, the pool and its terms, the downsides, and how they differ from the Deed track's fraction tokens |
-| [What contributors receive](./what-contributors-receive.md) | Shares, how distributions are handled, tax distributions, what a contributor does not receive, and what anyone can check on the chain |
+| [What contributors receive](./what-contributors-receive.md) | Shares, how fees are paid, how distributions are handled, tax distributions, what a contributor does not receive, and what anyone can check on the chain |
 | [Tax basics](./tax-basics.md) | What Clear does and does not say about tax, and what to take to your own adviser |
 
 ## At a glance
@@ -25,7 +25,7 @@ handled by Clear Properties, not by Clear's contracts. Contributor shares are no
 | Step | Where it happens |
 |---|---|
 | The property goes into a nominee trust, with Clear Properties as beneficiary | Off the chain. No contract takes in or values property |
-| Shares are issued, one per dollar of appraised value | Off the chain. Shares in Clear Properties are not tokens |
+| Shares are issued, one per dollar of appraised value, with part going to the manager as the contribution fee | Off the chain. Shares in Clear Properties are not tokens |
 | Income is shared pro rata, with tax distributions | Off the chain. No contract pays holders of property shares |
 | A title record on the chain for a contributed property | Not available yet |
 

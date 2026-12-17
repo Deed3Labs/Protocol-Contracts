@@ -8,16 +8,19 @@ the Deed track. Nothing here is an offer or tax or legal advice; see [Contributo
 **A contributor receives shares in Clear Properties, the company that holds contributed property.**
 
 - **Issued by value.** Property comes in at appraised value, and shares are issued one for each
-  dollar of it. A property appraised at $437,000.00 becomes 437,000 shares.
+  dollar of it. A property appraised at $437,000.00 becomes 437,000 shares. Part of those shares
+  goes to the manager as the one-time contribution fee, and the contributor receives the rest. See
+  [How fees are paid](./what-contributors-receive.md#how-fees-are-paid).
 - **Nothing settled in cash.** No cash is paid either way to balance the exchange.
 - **One pool.** Shares are in a single pool of contributed property, not in the contributor's own
   building. Clear Capital's own position is in the same pool.
 - **The same terms for every holder.** No preferred return and no priority for anyone, Clear Capital
-  included. Nobody is paid before another holder.
+  included. Shares the manager receives as fees are ordinary shares in the same pool. Nobody is paid
+  before another holder.
 - **Pro rata.** Whatever is distributed is shared in proportion to shares held. See
   [What contributors receive](./what-contributors-receive.md).
 
-As more property comes in, Clear Capital's share of the pool gets smaller.
+Clear Capital's share of the pool changes over time: it shrinks as other contributors' property comes in, and grows by the shares the manager receives as fees.
 
 ## The downsides
 
@@ -26,6 +29,7 @@ portfolio.
 
 | | The cost |
 |---|---|
+| Fees | Part of the shares issued for a contribution go to the manager as a one-time fee, and the yearly fee is paid partly in new shares, which reduces every other holder's share of the pool |
 | Liquidity | Shares are illiquid compared with cash |
 | Control | The contributor does not control the properties |
 | Paperwork | Holding shares brings its own tax paperwork. Ask your own adviser which forms apply |
@@ -45,7 +49,7 @@ issues a share token for each asset it locks. It is a different thing:
 | | Contributor shares | Deed track fraction tokens |
 |---|---|---|
 | What they are a share of | A pool of many contributed properties | One locked T-Deed, or one subdivided unit |
-| How many there are | One per dollar of appraised value | Whatever number the asset's owner sets; nothing values the asset |
+| How many there are | One per dollar of appraised value, part of them to the manager as the contribution fee | Whatever number the asset's owner sets; nothing values the asset |
 | Who issues them | Clear Properties, off the chain | The person who locked the asset |
 | Payments to holders | Distributed pro rata | None: fraction tokens carry no payments |
 | Transfer | Illiquid | Transferable tokens, with an optional limit per wallet |

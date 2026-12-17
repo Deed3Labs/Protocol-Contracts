@@ -19,13 +19,15 @@ A contribution is four steps, and none of them is a sale.
 
 1. **The property goes in.** The deed goes into a nominee trust, with Clear Properties as its
    beneficiary, instead of to a buyer.
-2. **The contributor receives shares.** One share for each dollar of the property's appraised value.
-   Nothing is settled in cash. See [What shares are](./shares.md).
+2. **The contributor receives shares.** One share is issued for each dollar of the property's
+   appraised value. A small part of them goes to the manager as a one-time contribution fee, and
+   the contributor receives the rest. Nothing is settled in cash. See [What shares are](./shares.md)
+   and [How fees are paid](./what-contributors-receive.md#how-fees-are-paid).
 3. **The property's income is handled at the property.** Rent is earned at the property, which pays
    its own costs first; what remains is distributed to every holder pro rata. See
    [What contributors receive](./what-contributors-receive.md).
-4. **Everyone holds on the same terms.** Clear Capital's own position is in the same pool, with no
-   priority and no preferred return.
+4. **Everyone holds on the same terms.** Clear Capital's own position, including any shares it
+   received as fees, is in the same pool, with no priority and no preferred return.
 
 The steps are the same at any size, from one property to a portfolio. What changes with size is the
 diligence, not the structure.
