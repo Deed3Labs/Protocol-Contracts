@@ -25,7 +25,7 @@ handled by Clear Properties, not by Clear's contracts. Contributor shares are no
 | Step | Where it happens |
 |---|---|
 | The property goes into a nominee trust, with Clear Properties as beneficiary | Off the chain. No contract takes in or values property |
-| Shares are issued, one per dollar of appraised value, with part going to the manager as the contribution fee | Off the chain. Shares in Clear Properties are not tokens |
+| Shares are issued by value: the property's net value, after any debt and the contribution fee, divided by the current value of a share | Off the chain. Shares in Clear Properties are not tokens |
 | Income is shared pro rata, with tax distributions | Off the chain. No contract pays holders of property shares |
 | A title record on the chain for a contributed property | Not available yet |
 

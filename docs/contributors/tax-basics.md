@@ -10,11 +10,12 @@ These are the facts of the structure that a tax adviser will want to know:
 
 - **No buyer.** The deed goes into a nominee trust, with Clear Properties as its beneficiary, and
   the contributor receives shares in Clear Properties.
-- **Nothing is settled in cash.** Shares are issued one per dollar of appraised value, and no cash is
-  paid either way to balance the exchange.
-- **Part of the shares goes to the manager as a fee.** The contribution fee is paid out of the shares
-  issued for the property, so the contributor receives fewer shares than the appraised value in
-  dollars, and the yearly management fee is paid mostly in new shares. Whether either has a tax
+- **Nothing is settled in cash.** Shares are issued for the property's net value (appraised value,
+  less any debt, adjusted for prorations, less the contribution fee) at the current value of a
+  share, and no cash is paid either way to balance the exchange.
+- **The manager is paid in shares.** The contribution fee is deducted from the value the
+  contributor receives shares for and issued to the manager as shares, and the yearly asset
+  management fee is paid mostly in new shares. Whether either has a tax
   effect for you is a question for your own adviser. The manager is taxed on the shares it receives
   as fees; that is Clear's matter, not the contributor's.
 - **Holders receive tax distributions.**

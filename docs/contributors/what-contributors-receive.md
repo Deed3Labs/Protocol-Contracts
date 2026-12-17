@@ -6,8 +6,10 @@ return. Nothing here is an offer or tax or legal advice; see [Contributors](./RE
 ## Shares
 
 **What a contributor receives for the property is shares in Clear Properties**, and nothing in
-cash. Shares are issued one per dollar of appraised value, and the contributor receives all of them
-except the part that goes to the manager as the contribution fee. See [What shares are](./shares.md).
+cash. The contributor receives shares for the property's net value (its appraised value, less any
+debt on it, adjusted for prorations, and less the contribution fee) divided by the current value of
+one share. The manager receives the contribution fee as shares of its own. See
+[What shares are](./shares.md).
 
 ## How fees are paid
 
@@ -16,8 +18,8 @@ cash:
 
 | Fee | When | How it is paid |
 |---|---|---|
-| Contribution fee | Once, when a property comes in | In shares, out of the shares issued for that property |
-| Management fee | Every year, as a share of the pool's property value | Partly in cash, and mostly in new shares issued to the manager at the pool's current value |
+| Contribution fee | Once, when a property comes in | In shares issued to the manager, deducted from the value the contributor receives shares for |
+| Asset management fee | Every year, as a share of the pool's property value | Partly in cash, and mostly in new shares issued to the manager at the pool's current value |
 
 - **Paying in shares keeps cash in the pool.** Less cash leaves as fees, so more is left to
   distribute. The cost shows up instead as a smaller share of the pool for every other holder.
@@ -34,8 +36,9 @@ contribution, they are not published here.
 A property's income is handled in this order:
 
 1. Rent is earned at the property.
-2. The property pays its own costs first: taxes, insurance, upkeep and management.
-3. The fund sets reserves and pays the cash part of the management fee.
+2. Operating costs are paid first: taxes, insurance, upkeep, the property manager, and the cash part
+   of the asset management fee.
+3. Any debt on the property is paid, and the fund sets reserves.
 4. The rest is distributed to every holder, pro rata to shares held, fee shares included.
 
 No figure is published for any of these steps. How much, if anything, is distributed is not
