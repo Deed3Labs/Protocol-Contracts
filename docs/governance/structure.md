@@ -33,8 +33,9 @@ the co-op and outside investors is not settled yet.
   Agreement and ending in a Clear Deed.
 - **The land is held in common by members**, through the co-op. Selling it is a reserved matter.
 - **Contributors of property hold shares** in Clear Properties, pro rata, on the same terms as
-  everyone in the pool, Clear Capital's own position included. There is no preferred return
-  anywhere in the stack.
+  everyone in the pool, Clear Capital's own position included. The manager is paid its fees mostly in
+  shares in the same pool, not in a separate class. There is no preferred return anywhere in the
+  stack.
 
 **What backs what:**
 
