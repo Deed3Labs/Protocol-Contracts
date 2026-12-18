@@ -67,14 +67,14 @@ export default function EarnPage({ data = EARN_DAY_ONE }: { data?: EarnData }) {
           label="Earning by product: yield pool, bonds"
           segments={[
             { label: 'Yield pool', pct: share(data.pool.position), color: 'var(--tier-income)' },
-            { label: 'BurnerBonds', pct: share(inBonds), color: 'var(--tier-savings)' },
+            { label: 'Clear Bonds', pct: share(inBonds), color: 'var(--tier-savings)' },
           ]}
         />
         <p className="c-keyline">
           <span className="c-t-inc">{desktop ? 'Yield pool' : 'Pool'}</span>{' '}
           <strong>{money(data.pool.position, { cents: true })}</strong>
           <span className="c-sep">&middot;</span>
-          <span className="c-t-sav">{desktop ? 'BurnerBonds' : 'Bonds'}</span> <strong>{money(inBonds, { cents: true })}</strong>
+          <span className="c-t-sav">{desktop ? 'Clear Bonds' : 'Bonds'}</span> <strong>{money(inBonds, { cents: true })}</strong>
         </p>
         <p className="c-det mt-s2 border-t border-ink-13 pt-s2">
           Locked does not mean unavailable. Both products back your credit line at under 1% a cycle.

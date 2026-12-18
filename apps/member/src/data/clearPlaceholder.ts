@@ -200,7 +200,7 @@ export const HOME_IN_USE: HomeData = {
   backing: {
     assetBacked: [
       { label: 'Savings (CLRUSD)', contribution: 3000, detail: '$3,000 balance · 100% · free', tier: 'savings' },
-      { label: 'BurnerBonds', contribution: 6550, detail: '$6,895 value today · 95% · 0.65%', tier: 'savings' },
+      { label: 'Clear Bonds', contribution: 6550, detail: '$6,895 value today · 95% · 0.65%', tier: 'savings' },
       { label: 'Yield pool', contribution: 1750, detail: '$2,500 position · 70% · 0.75%', tier: 'income' },
     ],
     unsecured: [
@@ -957,7 +957,7 @@ export const SETTINGS: SettingsData = {
     { id: 'credit', label: 'Clear Credit terms', detail: 'Rates, cycles, and how defaults work' },
     { id: 'cardholder', label: 'Cardholder agreement' },
     { id: 'privacy', label: 'Privacy policy' },
-    { id: 'earn', label: 'Earn product disclosures', detail: 'Yield pool and BurnerBonds' },
+    { id: 'earn', label: 'Earn product disclosures', detail: 'Yield pool and Clear Bonds' },
   ],
   helpTopics: [
     { id: 'h1', question: 'How does my credit limit work?' },

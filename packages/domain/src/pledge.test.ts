@@ -89,7 +89,7 @@ describe('the Maturity Instruction a bond pledge carries (Phase 2e section 9, MB
   test('versioned, names the bond, and never rolls it', () => {
     const lines = maturityInstructionLines(42n);
     expect(lines[0]).toBe(MATURITY_INSTRUCTION_VERSION);
-    expect(lines[1]).toContain('BurnerBond #42');
+    expect(lines[1]).toContain('Clear Bond #42');
     expect(lines.join(' ')).toContain('never rolls the bond');
     expect(maturityInstructionLines('42')).toEqual(lines);
     expect(maturityInstructionText(lines)).toBe(lines.join('\n'));

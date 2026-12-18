@@ -2272,7 +2272,7 @@ export const CTR = [
   ['esa', 'ESADepositVault', 'v1.1', 3, 'live', '0x8364…413b', 'Member savings, CLRUSD backed 1:1 by USDC.', 70, 69, 'c'],
   ['ce', 'ClaimEscrow', 'v1.0', 3, 'live', '0x24DA…c37D', 'Holds USDC sent by link until it’s claimed or refunded.', 70, 53, 'c'],
   ['si', 'SavingsIntent', 'v1.0', 3, 'live', '0xee28…C8Bc', 'One-transfer escrows that turn a deposit into savings.', 70, 61, 'c'],
-  ['bb', 'BurnerBond', 'v1.0', 4, 'live', '0x4d96…c148', 'Zero-coupon bonds, one token each, with their factory and deposit. 6 issued.', 90, 21, 'c'],
+  ['bb', 'BurnerBond', 'v1.0', 4, 'live', '0x4d96…c148', 'Clear Bonds: zero-coupon bonds, one token each, with their factory and deposit. 6 issued.', 90, 21, 'c'],
   ['bv', 'BondVault', 'v1.0', 4, 'live', '0x9f31…A855', 'Where bond proceeds live, behind a redemption reserve. Not funded yet.', 90, 29, 'c'],
   ['bvl', 'BondValuer', 'v1.0', 1, 'live', '0x64d5…0d2C', 'What a member’s pledged bonds are worth today, for CollateralRegistry.', 30, 61, 'c'],
   ['vr', 'ValidatorRegistry', 'v1.0', 0, 'live', '0x979E…bc91', 'Which validators may approve deeds, and for what.', 10, 84, 'd'],
@@ -2620,7 +2620,7 @@ export const ENT = [
   ['mgr', 'Clear Capital Management LLC', 'Wyoming LLC', 'forming', 'Manages Clear Lending and Clear Properties under M-02 and M-03. Owned by Holdings.', 63, 63],
   ['lsub', 'Clear Building Co.', 'Wyoming LLC · the I-06 lender', 'planned', 'The I-06 lender: funds Clear and its project companies to build member homes. “Building Co.” in the agreements. A sister of Clear Lending, run by its own managers, never funded by Clear Lending or by Earn.', 37, 63],
   ['prop', 'Clear Properties Co.', 'Wyoming LLC · partnership', 'planned', 'Takes §721 property contributions for OP units. Each property sits in its own project LLC.', 52, 92],
-  ['lend', 'Clear Lending Co.', 'Wyoming LLC', 'planned', 'Lender of record for all member credit, under a California Financing Law licence. Runs the Yield Pool and BurnerBonds.', 74, 92],
+  ['lend', 'Clear Lending Co.', 'Wyoming LLC', 'planned', 'Lender of record for all member credit, under a California Financing Law licence. Runs the Yield Pool and Clear Bonds.', 74, 92],
   ['fdn', 'Deed Protocol Foundation SF', 'Wyoming statutory foundation', 'forming', 'Holds the Deed Protocol. Ownerless, perpetual and outside the tree.', 91, 11],
 ];
 export const EST = {

@@ -555,7 +555,7 @@ describe('the bond is the third destination, not a third modal', () => {
 
   test('the To leg carries a date, because a bond has no balance yet', () => {
     // Brand guide: the leg shows the maturity date itself, e.g. "Aug 25, 2028".
-    expect(DIALOG).toContain('<Leg label="To" name="BurnerBond" balance={bond.maturesLong} />');
+    expect(DIALOG).toContain('<Leg label="To" name="Clear Bond" balance={bond.maturesLong} />');
   });
 
   test('yield is one line, rate and dollars together', () => {

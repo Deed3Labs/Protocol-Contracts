@@ -53,7 +53,7 @@ const LABELS: Record<TierKey, { label: string; shortLabel: string }> = {
  */
 const BACKING: Record<string, { label: string; tier: TierKey; measure?: string }> = {
   SAVINGS: { label: 'Savings (CLRUSD)', tier: 'savings', measure: 'balance' },
-  BOND: { label: 'BurnerBonds', tier: 'savings', measure: 'value today' },
+  BOND: { label: 'Clear Bonds', tier: 'savings', measure: 'value today' },
   POOL_SHARE: { label: 'Yield pool', tier: 'income', measure: 'position' },
   ASSET: { label: 'Assets', tier: 'asset', measure: 'value today' },
   ASSET_INTERNAL: { label: 'Assets', tier: 'asset', measure: 'value today' },

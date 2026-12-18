@@ -1,7 +1,7 @@
 # Clear Protocol — contract design
 
 The model behind the on-chain layer, and the reasons for it: StableCredit as a ledger of
-obligations, the ESA (Equity Savings Account) vault behind CLRUSD, the lending pool, BurnerBonds,
+obligations, the ESA (Equity Savings Account) vault behind CLRUSD, the lending pool, Clear Bonds,
 the AssurancePool, and where the contracts meet the app and the card issuer. For exact behaviour —
 every function, role and revert — the reference pages are [Savings](./savings.md),
 [Credit](./credit.md), [Settlement](./settlement.md), [The reserve](./reserve.md) and
@@ -258,7 +258,7 @@ the co-op itself**, and behaves differently from a tokenized deed:
 
 | | External asset | Internal claim |
 |---|---|---|
-| Example | A tokenized deed | BurnerBond, lending-pool share |
+| Example | A tokenized deed | Clear Bond, lending-pool share |
 | Where the capital sits | Outside the co-op | **Already inside the co-op, funding the book** |
 | Seizure on default | Sell it into a market | **Cancel the co-op's own obligation to the member** |
 | Haircut driver | Market price uncertainty | Redemption terms, largely known |

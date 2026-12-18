@@ -1,7 +1,7 @@
 # Investors
 
 For financial contributors: people and institutions who put money into the co-op's lending pool on
-Earn or buy its BurnerBonds. This section explains what happens to that money, what stands behind
+Earn or buy its Clear Bonds. This section explains what happens to that money, what stands behind
 it, what can go wrong, and how anyone can check it on the chain.
 
 **Mechanics and risks only.** Nothing in this section is an offer. It sets no terms, states no
@@ -20,7 +20,7 @@ timelock. Every deployed contract and its address is in the
 | Page | What it covers |
 |---|---|
 | [The lending pool](./lending-pool.md) | Subscriptions and shares, Deployments and Settlement Funding to Clear Lending, Pool Interest at the Funding Rate, the withdrawal queue, losses and holdbacks, shares as collateral |
-| [BurnerBonds](./burner-bonds.md) | Buying on a quote from the Ladder, the Redemption Reserve, payment at maturity, rolling by confirmation, bonds as collateral, the Collateral Agent |
+| [Clear Bonds](./clear-bonds.md) | Buying on a quote from the Ladder, the Redemption Reserve, payment at maturity, rolling by confirmation, bonds as collateral, the Collateral Agent |
 | [What stands behind it](./what-stands-behind.md) | The order in which each source pays: the bond vault, the treasury's allowance, the Collateral Agent; what the AssurancePool does and does not cover |
 | [Risks](./risks.md) | Contract and upgrade risk, liquidity and queue waits, credit losses and loss charges, settlement exposure, dependence on the co-op's operations |
 | [What anyone can read](./on-chain-data.md) | The on-chain figures and events anyone can check, the timelocks, and the Command Center |
@@ -31,7 +31,7 @@ The full behaviour of each contract, with every function and role, is in
 [Protocol](../protocol/README.md):
 
 - [Settlement and the float](../protocol/settlement.md): the payout pool and the lending pool
-- [Bonds](../protocol/bonds.md): BurnerBonds and the bond vault
+- [Bonds](../protocol/bonds.md): Clear Bonds and the bond vault
 - [The reserve](../protocol/reserve.md): the AssurancePool and its compartments
 - [Credit](../protocol/credit.md): the credit ledger, collateral and default
 - [Contract reference](../protocol/contracts/README.md): every deployed contract, its address and its

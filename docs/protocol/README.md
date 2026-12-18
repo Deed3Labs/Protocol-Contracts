@@ -6,7 +6,7 @@ address, recorded in [`deployments/`](../../deployments/).
 
 [The contract design](./clear-contracts-build-plan.md) explains the model behind them: StableCredit
 as a ledger of obligations rather than a pot of money, the ESA (Equity Savings Account) vault, the
-lending pool, BurnerBonds, offers, and where the contracts meet the app and the card issuer.
+lending pool, Clear Bonds, offers, and where the contracts meet the app and the card issuer.
 
 How each part works:
 
@@ -17,7 +17,7 @@ How each part works:
 | [`settlement.md`](./settlement.md) | Merchant terms, how a positive balance becomes USDC, who fronts the cash when it is due, how it and its carry come back, the `LendingPool` and its settlement lane |
 | [`visa-card-purchases.md`](./visa-card-purchases.md) | One Clear Visa card purchase end to end: the authorisation, `settleCardSpend` at clearing, how settlement is funded, repayment and carry, reversals and refunds |
 | [`reserve.md`](./reserve.md) | The Assurance Pool: one ledger per compartment (Credit Backstop and Member Assurance), money in, the floor, draws and grants, and the retired Phase 1 reserve |
-| [`bonds.md`](./bonds.md) | BurnerBonds, the discount curve, `BondVault` and its backstops, seniority, bonds as collateral |
+| [`bonds.md`](./bonds.md) | Clear Bonds, the discount curve, `BondVault` and its backstops, seniority, bonds as collateral |
 
 And the reasoning and reference behind them:
 

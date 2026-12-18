@@ -138,7 +138,7 @@ describe('limit backing', () => {
       ],
       { assetBacked: [], unsecured: [] },
     );
-    expect(assetBacked.map((r) => r.label)).toEqual(['BurnerBonds', 'Yield pool']);
+    expect(assetBacked.map((r) => r.label)).toEqual(['Clear Bonds', 'Yield pool']);
     // Each keeps its own colour, and the rate reads as a rate rather than repeating "per cycle".
     expect(assetBacked.map((r) => r.tier)).toEqual(['savings', 'income']);
     expect(assetBacked[0].detail).toBe('$6,895 value today · 95% · 0.65%');

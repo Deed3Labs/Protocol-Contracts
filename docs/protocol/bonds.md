@@ -1,11 +1,13 @@
 # Bonds
 
-BurnerBonds are zero-coupon bonds: a buyer pays less than the Maturity Amount today and is paid the
+Clear Bonds are zero-coupon bonds: a buyer pays less than the Maturity Amount today and is paid the
 Maturity Amount at maturity. Each bond is one ERC-1155 token, quantity one, with its own id. There
 is one collection per underlying token, cloned by a factory, and every collection pays out of one
 `BondVault`. This page describes the Phase 2f collection: bonds sold on a signed quote at the
 Ladder's rate, valued at a compounding Accreted Value, reserved for by a glide schedule, settled at
-maturity by anyone, rolled only on the Holder's confirmation, and held under a Collateral Agent.
+maturity by anyone, rolled only on the Holder's confirmation, and held under a Collateral Agent. The
+contracts keep the product's old code name, `BurnerBond`; members and investors only ever see "Clear Bonds".
+
 
 Deployed addresses are in the root [`README.md`](../../README.md) (**Deployed addresses**). Every
 live function and who may call it is on the generated contract pages:
@@ -195,7 +197,7 @@ Enforcement Notice is in force (`BondVaultEnforcementInForce`).
 
 **The vault has no path to or from the AssurancePool, the Loss Reserve or the ESA.** It holds no
 AssurancePool address (`retiredAssurancePool` is a renamed, unread slot), borrows from nothing and
-lends to nothing. Bondholders are creditors of the vault: its USDC is the BurnerBond Collateral,
+lends to nothing. Bondholders are creditors of the vault: its USDC is the Clear Bond Collateral,
 under the Collateral Agent's first lien (IV-10), and leaves only to a Holder (or, for a pledged
 bond, to the Holder's own secured debt: C3, decision 5), through the Agent, or as deployable excess
 to the Agent's registered destination.
@@ -400,7 +402,7 @@ of the bonds outstanding at the record time, not counting bonds held by accounts
 
 `createCollection` is open to the factory's owner and to the factory's deposit contract only
 (audit X-19), one collection per token, and refuses a token the `TokenRegistry` does not
-whitelist. Each collection is a clone of `bondImplementation`, a prebuilt BurnerBond whose pinned
+whitelist. Each collection is a clone of `bondImplementation`, a prebuilt `BurnerBond` whose pinned
 `BurnerBondPledges` module must report `BurnerBondPledges.v2` (the factory's constructor checks it).
 The clone is initialised with the factory, the token, its name and symbol, the shared `bondTraits`
 store and the IV-01 §4.12 legend (`legendHash`, `legendURI`, carried in `contractURI()`), and

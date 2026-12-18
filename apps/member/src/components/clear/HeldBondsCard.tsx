@@ -105,7 +105,7 @@ function BondDetailDialog({
     <Modal
       open={open}
       onOpenChange={onOpenChange}
-      title="BurnerBond"
+      title="Clear Bond"
       description={`A ${money(bond.face)} bond maturing ${monthYear(bond.maturesOn)}.`}
       footer={
         <>
