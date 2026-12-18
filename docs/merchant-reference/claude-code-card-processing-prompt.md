@@ -56,7 +56,7 @@ Work on a branch. There are **hard stops** marked below. At each one, stop, summ
   - Items can have option groups (pick one or pick any, required or optional, each option with a price change).
   - Quick sale is a one-off line with an amount, a note and a tax kind, and no stock.
 - **Other card providers** (Square etc.) come later through a card-connector interface. Stripe is the first implementation. Do not build Square now, but do not hard-code Stripe outside the connector.
-- **Clear credit money** stays on the existing protocol/ledger flow. Its merchant fee depends on how the member pays: 1.25% paid now and 2.0% over time for founding partners, 1.5% and 2.5% standard. Store both pairs as plan settings; the fee is known only once the member approves. Card and cash never pass through Clear's pool. The Clear refund unwinding is a separate, open protocol question: **do not implement it here**; leave a clearly marked seam.
+- **Clear credit money** stays on the existing protocol/ledger flow. Its merchant fee depends on how the member pays: none when paid now at launch (MR-04 allows one later on 60 days' notice, up to 6% of the credit-funded part), and 2.0% over time for founding partners or 2.5% standard. Store both as plan settings; the fee is known only once the member approves. Card and cash never pass through Clear's pool. The Clear refund unwinding is a separate, open protocol question: **do not implement it here**; leave a clearly marked seam.
 
 ---
 
