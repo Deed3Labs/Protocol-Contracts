@@ -103,7 +103,7 @@ Start this phase **once `packages/merchant-contracts` is approved** in the backe
 **Shop and team**
 - Mike's Tire. "Today" is **Tue, Sep 22**.
 - Staff: **Jen R.** (counter), **Luis M.** (manager), **Mike R.** (owner), and Ana Ruiz, who has no hours yet.
-- Clear fee **none when paid now** at launch (MR-04: a fee may be added later on 60 days' notice, up to 6% of the credit-funded part), **2.0% when paid over time** (founding). Standard over time is 2.5%. Both are plan settings, not constants. Bank **Chase ••4417**. Sales tax **7.75%**.
+- Clear fee **when paid now**: none for the shop's first 6 months (12 for founding partners), then **1.25%** (founding; standard 1.5%), the same whether the member pays from their balance or credit line (MR-04 Article 9). **2.0% when paid over time** (founding; standard 2.5%). All are plan settings, not constants; show the intro end date. Bank **Chase ••4417**. Sales tax **7.75%**.
 
 **Charges**
 - **Clear:** Nina P. $410 and Dana R. $940, both waiting; Marcus T. $412, Priya S. $188 and Ana V. $300, confirmed today; Ray C. $1,240 confirmed yesterday; Tom B. $310 expired.
