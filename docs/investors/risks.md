@@ -1,6 +1,6 @@
 # Risks
 
-What can go wrong with money in the lending pool or in BurnerBonds, as the contracts stand. The list
+What can go wrong with money in the lending pool or in Clear Bonds, as the contracts stand. The list
 is not complete, and it says nothing about the regulatory status of any contribution.
 
 ## The contracts are unaudited and on a test network

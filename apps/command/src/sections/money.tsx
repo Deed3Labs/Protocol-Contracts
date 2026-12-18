@@ -1754,7 +1754,7 @@ export function nBonds() {
     srcTxt('protocol'),
     figHtml(
       money(M.bonds),
-      BONDS.length ? (REAL ? `face value across ${BONDS.length} BurnerBond${BONDS.length === 1 ? '' : 's'}, each its own token` : 'face value across 6 BurnerBonds, each its own token') : 'face value',
+      BONDS.length ? (REAL ? `face value across ${BONDS.length} Clear Bond${BONDS.length === 1 ? '' : 's'}, each its own token` : 'face value across 6 Clear Bonds, each its own token') : 'face value',
     ),
     BONDS.length ? (
       columns(months, {

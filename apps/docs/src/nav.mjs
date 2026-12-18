@@ -47,7 +47,7 @@ export const NAV = [
     ['What you hold', ['docs/contributors/shares.md', 'docs/contributors/what-contributors-receive.md', 'docs/contributors/tax-basics.md']]] },
   { id: 'investors', name: 'Investors', icon: 'M3 15.5V10h3v5.5M7.5 15.5V6h3v9.5M12 15.5V2.5h3v13', groups: [
     ['Start here', ['docs/investors/README.md|Introduction', 'docs/investors/risks.md']],
-    ['How it works', ['docs/investors/lending-pool.md', 'docs/investors/burner-bonds.md', 'docs/investors/what-stands-behind.md', 'docs/investors/on-chain-data.md']],
+    ['How it works', ['docs/investors/lending-pool.md', 'docs/investors/clear-bonds.md', 'docs/investors/what-stands-behind.md', 'docs/investors/on-chain-data.md']],
     ['Sign-in only', ['L:data-room|Data room', 'L:terms-room|Terms and agreements']]] },
   { id: 'governance', name: 'Governance', icon: 'M2.5 15.5h13M4 13V8M7.5 13V8M10.5 13V8M14 13V8M2.5 8h13L9 3z', groups: [
     ['Structure', ['docs/governance/README.md|Introduction', 'docs/governance/structure.md', 'docs/governance/membership.md']],

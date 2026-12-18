@@ -58,7 +58,7 @@ export function collateralTypeString(primaryType: CollateralPrimaryType): string
 }
 
 /** The first line of every Maturity Instruction: a change of wording is a change of hash. */
-export const MATURITY_INSTRUCTION_VERSION = 'Clear Maturity Instruction, v1';
+export const MATURITY_INSTRUCTION_VERSION = 'Clear Maturity Instruction, v2';
 
 /**
  * The Maturity Instruction a member signs with a bond pledge (MB-05 §5.6), line by line, for one
@@ -69,7 +69,7 @@ export const MATURITY_INSTRUCTION_VERSION = 'Clear Maturity Instruction, v1';
 export function maturityInstructionLines(itemId: bigint | string): string[] {
   return [
     MATURITY_INSTRUCTION_VERSION,
-    `BurnerBond #${BigInt(itemId).toString()}, pledged under MB-05 (Security and Pledge Agreement), Section 5.6.`,
+    `Clear Bond #${BigInt(itemId).toString()}, pledged under MB-05 (Security and Pledge Agreement), Section 5.6.`,
     'If this bond does not roll, at maturity:',
     '(a) the part of the maturity payment needed to keep my Asset-Backed Drawn within my Asset-Backed Limit, once this bond is no longer pledged, is paid to Clear Lending and applied to my Asset-Backed Drawn, on my own instruction under Section 7.9; and',
     '(b) the rest is paid in USDC to my Ready to allocate, free of any pledge, lock or other restriction.',

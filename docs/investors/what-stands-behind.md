@@ -37,7 +37,7 @@ settled, the vault pays from:
 
 1. **Its own holdings** of USDC. The Redemption Reserve keeps back every bond due within 90 days
    that will not roll, and a glide schedule across the rest, never less than 30% of what is
-   outstanding ([BurnerBonds → Where the proceeds go](./burner-bonds.md#where-the-proceeds-go)).
+   outstanding ([Clear Bonds → Where the proceeds go](./clear-bonds.md#where-the-proceeds-go)).
 2. **The treasury**, up to the lesser of the allowance it has given the vault and what it holds. This
    is a contribution, not a loan.
 
@@ -52,7 +52,7 @@ Clear Lending's registered multisig, through the Collateral Agent.
 
 **Under an Enforcement Notice**, the Collateral Agent pays bondholders in rounds, in proportion to
 each bond's amount due at the time of the notice, and every other payment out of the vault stops
-([BurnerBonds → The Collateral Agent](./burner-bonds.md#the-collateral-agent)).
+([Clear Bonds → The Collateral Agent](./clear-bonds.md#the-collateral-agent)).
 
 ## Lending pool deployments
 

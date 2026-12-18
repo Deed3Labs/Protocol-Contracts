@@ -14,8 +14,8 @@
 
 /** The IV-01 §4.12 legend every collection's metadata carries (Earn §1). */
 export const BOND_LEGEND =
-  "This BurnerBond has not been registered under the Securities Act of 1933 or any state securities law. " +
-  "It may not be transferred except to Clear Lending Co. or by operation of law, as the BurnerBond Terms (IV-01) provide.";
+  "This Clear Bond has not been registered under the Securities Act of 1933 or any state securities law. " +
+  "It may not be transferred except to Clear Lending Co. or by operation of law, as the Clear Bond Terms (IV-01) provide.";
 export const BOND_LEGEND_URI = process.env.BOND_LEGEND_URI ?? "ipfs://clear-bonds/legend/iv-01-4.12";
 
 /** Deploys BurnerBondIssue, then BurnerBondPledges pinning it; returns the latter's address. */

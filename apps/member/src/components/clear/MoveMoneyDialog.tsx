@@ -312,7 +312,7 @@ export default function MoveMoneyDialog({
       />
       {isBond && bond ? (
         // A bond has no running balance until it exists, so the leg carries the date it matures.
-        <Leg label="To" name="BurnerBond" balance={bond.maturesLong} />
+        <Leg label="To" name="Clear Bond" balance={bond.maturesLong} />
       ) : (
         <Leg
           label="To"

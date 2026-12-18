@@ -218,7 +218,7 @@ The full list of risks is in [Investors → Risks](../investors/risks.md).
 
 - [Credit](./credit.md)
 - [Investors → The lending pool](../investors/lending-pool.md) and
-  [BurnerBonds](../investors/burner-bonds.md), in full
+  [Clear Bonds](../investors/clear-bonds.md), in full
 - [Investors → What stands behind it](../investors/what-stands-behind.md)
 - The smart contracts: [Protocol → Bonds](../protocol/bonds.md),
   [Protocol → Settlement and the float](../protocol/settlement.md#lendingpool)

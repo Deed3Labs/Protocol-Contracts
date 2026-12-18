@@ -1,8 +1,8 @@
-# BurnerBonds
+# Clear Bonds
 
-A BurnerBond is a zero-coupon bond: the buyer pays less than face value today, and whoever holds the
+A Clear Bond is a zero-coupon bond: the buyer pays less than face value today, and whoever holds the
 bond when it matures is paid face value, its Maturity Amount. Nothing is paid in between. Each bond
-is its own token on the chain, with its own number.
+is its own token on the chain, with its own number. On the chain the contract keeps its code name, `BurnerBond`.
 
 The money paid for bonds is held in the bond vault (the `BondVault` contract), not in the
 AssurancePool. The contracts' full behaviour is in [Bonds](../protocol/bonds.md), and their
