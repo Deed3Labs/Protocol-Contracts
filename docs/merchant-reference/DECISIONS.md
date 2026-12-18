@@ -819,7 +819,15 @@ With a Bridge test key, in a command's environment only, against `api.sandbox.br
 ## Onboarding: terms codes and the team
 
 - **Terms codes** (migration 0021) are Clear's: a code, the tier it puts a shop on (founding today:
-  1.25% paid now, 2.0% over time) and how many places. Clear adds, lists and retires them with
+  1.25% paid now, 2.0% over time) and how many places.
+- **Paid-now intro period (Dec 17, 2026; MR-04 Article 9):** a shop pays no Clear fee on paid-now
+  (Pay with Clear) payments for its first 6 months from its first paid-now payment, 12 for the first
+  five founding shops; then 1.5% (founding 1.25%), the same whether the member pays from Spendable
+  or the credit line. The app needs an acceptance start date per shop, shows "Free until <date>"
+  during the intro and a reminder 30 days before it ends. The mock-ups in this folder show a
+  founding shop that joined in August paying 1.25% from its first month: under these terms it
+  would pay $0 paid-now until August of the next year. They still show the post-intro rate
+  correctly; the build should apply the intro period. Clear adds, lists and retires them with
   `scripts/terms-code.ts`; nothing in the app makes one.
 - **Apply asks Clear** (`GET /api/merchant/terms-code/:code`, public because the shop doesn't
   exist yet, ten tries a minute from one address) and shows the answer: the tier and places left,

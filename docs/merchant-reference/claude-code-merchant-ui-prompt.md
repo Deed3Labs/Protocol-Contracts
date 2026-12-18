@@ -101,7 +101,7 @@ Start this phase **once `packages/merchant-contracts` is approved** in the backe
 - **The mock seed is the reference scenario.** Its core, with every other figure taken from the files:
 
 **Shop and team**
-- Mike's Tire. "Today" is **Tue, Sep 22**.
+- Mike's Tire. "Today" is **Tue, Sep 22**. First paid-now payment **Aug 3**; founding, so paid-now is free until **Aug 3** next year (show "Free until Aug 3" where the mock-ups show 1.25% now).
 - Staff: **Jen R.** (counter), **Luis M.** (manager), **Mike R.** (owner), and Ana Ruiz, who has no hours yet.
 - Clear fee **when paid now**: none for the shop's first 6 months (12 for founding partners), then **1.25%** (founding; standard 1.5%), the same whether the member pays from their balance or credit line (MR-04 Article 9). **2.0% when paid over time** (founding; standard 2.5%). All are plan settings, not constants; show the intro end date. Bank **Chase ••4417**. Sales tax **7.75%**.
 
