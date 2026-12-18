@@ -68,8 +68,7 @@ for $100 over time:
 
 No dollars move at that moment. The shop's positive balance is the record of what the co-op owes it,
 kept on the chain where the shop can see it. The shop gives up the discount; you never pay it. It is
-2.5% unless the shop agreed other terms, capped at $50.00 a plan, or $75.00 on a plan over
-$2,500.00.
+2.5% unless the shop agreed other terms, and always within California's legal limits.
 
 ## Paying the shop
 
